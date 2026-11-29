@@ -4,6 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Quiz Review</title>
+  <meta name="ojapp:title" content="Quiz Review">
+  <meta name="ojapp:icon" content="https://fonts.gstatic.com/s/e/notoemoji/latest/1f4dd/512.png">
+  <script src="https://ojapp.app/js/ojapp_1p1a.js"></script>
   <style>
     /* =====================================================================
        DESIGN TOKENS & DARK THEME (DEFAULT) — ZERO EXTERNAL DEPENDENCIES
@@ -353,7 +356,7 @@
       background: var(--bg-surface);
       border-top: 1px solid var(--border-color);
       z-index: 30;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(3, 1fr);
     }
 
     .mobile-bottom-nav button {
@@ -638,55 +641,8 @@
     }
 
     /* =====================================================================
-       CALENDAR (SRS) & STATS GRID
+       STATS GRID
        ===================================================================== */
-    .calendar-grid {
-      display: grid;
-      grid-template-columns: repeat(7, 1fr);
-      gap: 6px;
-    }
-
-    .calendar-header-cell {
-      text-align: center;
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--text-muted);
-      padding: 6px 4px;
-    }
-
-    .calendar-day {
-      min-height: 82px;
-      background: var(--bg-surface-2);
-      border: 1px solid var(--border-color);
-      border-radius: var(--radius-sm);
-      padding: 6px;
-      cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 4px;
-      transition: border-color 0.15s ease, background 0.15s ease;
-    }
-
-    .calendar-day:hover {
-      border-color: var(--accent);
-      background: var(--bg-hover);
-    }
-
-    .calendar-day.outside {
-      opacity: 0.45;
-    }
-
-    .calendar-day.today {
-      border-color: var(--accent);
-      box-shadow: inset 0 0 0 1px var(--accent);
-    }
-
-    .calendar-day.selected {
-      background: var(--accent-soft);
-      border-color: var(--accent);
-    }
-
     .stats-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
@@ -863,15 +819,6 @@
     }
 
     @media (max-width: 600px) {
-      .calendar-day {
-        min-height: 64px;
-        padding: 4px;
-      }
-
-      .calendar-day .day-sub {
-        display: none;
-      }
-
       .review-question-text {
         font-size: 17px;
       }
@@ -884,8 +831,7 @@
     <header class="topbar">
       <div class="brand">
         <button type="button" id="btnToggleSidebar" class="btn-ghost btn-sm mobile-menu-btn" aria-label="Open folder menu">☰</button>
-        <span>Offline Quiz &amp; SRS</span>
-        <span class="brand-badge">100% Offline</span>
+        <span>Quiz Review</span>
       </div>
       <div class="topbar-actions">
         <button type="button" id="btnQuickSettings" class="btn-ghost btn-sm" aria-label="Settings">⚙ Settings</button>
@@ -897,7 +843,6 @@
       <aside id="sidebar" class="sidebar" aria-label="Navigation and folder tree">
         <nav class="nav-list" aria-label="Main navigation">
           <button type="button" class="nav-btn active" data-tab="library">📁 Library</button>
-          <button type="button" class="nav-btn" data-tab="srs">🗓 SRS Calendar</button>
           <button type="button" class="nav-btn" data-tab="statistics">📊 Statistics</button>
           <button type="button" class="nav-btn" data-tab="settings">⚙ Settings</button>
         </nav>
@@ -917,10 +862,6 @@
       <button type="button" class="active" data-tab="library">
         <span>📁</span>
         <span>Library</span>
-      </button>
-      <button type="button" data-tab="srs">
-        <span>🗓</span>
-        <span>SRS</span>
       </button>
       <button type="button" data-tab="statistics">
         <span>📊</span>
@@ -967,26 +908,6 @@
         const m = String(d.getMonth() + 1).padStart(2, '0');
         const day = String(d.getDate()).padStart(2, '0');
         return `${y}-${m}-${day}`;
-      }
-
-      function parseLocalDate(dateStr) {
-        const parts = String(dateStr || '').split('-').map(Number);
-        if (parts.length !== 3 || parts.some(isNaN)) return new Date();
-        return new Date(parts[0], parts[1] - 1, parts[2]);
-      }
-
-      function addDaysLocal(dateStr, days) {
-        const base = parseLocalDate(dateStr);
-        base.setDate(base.getDate() + Number(days || 0));
-        return getLocalDateStr(base);
-      }
-
-      function diffDaysLocal(fromDateStr, toDateStr) {
-        const a = parseLocalDate(fromDateStr);
-        const b = parseLocalDate(toDateStr);
-        const utcA = Date.UTC(a.getFullYear(), a.getMonth(), a.getDate());
-        const utcB = Date.UTC(b.getFullYear(), b.getMonth(), b.getDate());
-        return Math.round((utcB - utcA) / 86400000);
       }
 
       function formatDuration(ms) {
@@ -1043,9 +964,6 @@
       return {
         generateId,
         getLocalDateStr,
-        parseLocalDate,
-        addDaysLocal,
-        diffDaysLocal,
         formatDuration,
         sanitizeFilename,
         el,
@@ -1058,7 +976,7 @@
        2. INDEXEDDB DATABASE LAYER (VERSION 1)
        ===================================================================== */
     const DB = (() => {
-      const DB_NAME = 'OfflineQuizSrsDB';
+      const DB_NAME = 'OfflineQuizReviewDB';
       const DB_VERSION = 1;
       let dbInstance = null;
 
@@ -1071,8 +989,7 @@
         allowAnswerChange: false,
         autoNextQuestion: false,
         ttsRate: 1.0,
-        preferredVoice: '',
-        defaultSrsIntervals: [0, 1, 2, 4, 7, 14, 30]
+        preferredVoice: ''
       };
 
       function isSupported() {
@@ -1107,12 +1024,6 @@
               const s = db.createObjectStore('questions', { keyPath: 'id' });
               s.createIndex('quizId', 'quizId', { unique: false });
               s.createIndex('order', 'order', { unique: false });
-            }
-            if (!db.objectStoreNames.contains('srsRecords')) {
-              const s = db.createObjectStore('srsRecords', { keyPath: 'id' });
-              s.createIndex('quizId', 'quizId', { unique: false });
-              s.createIndex('dueDate', 'dueDate', { unique: false });
-              s.createIndex('status', 'status', { unique: false });
             }
             if (!db.objectStoreNames.contains('reviewSessions')) {
               const s = db.createObjectStore('reviewSessions', { keyPath: 'id' });
@@ -1216,10 +1127,7 @@
         for (const r of rows) map[r.key] = r.value;
         return {
           ...DEFAULT_SETTINGS,
-          ...map,
-          defaultSrsIntervals: Array.isArray(map.defaultSrsIntervals) && map.defaultSrsIntervals.length
-            ? map.defaultSrsIntervals
-            : [...DEFAULT_SETTINGS.defaultSrsIntervals]
+          ...map
         };
       }
 
@@ -1255,116 +1163,7 @@
     })();
 
     /* =====================================================================
-       3. SRS ENGINE (LOCAL DATE, 1 RECORD AT A TIME, POSTPONE & COMPLETE)
-       ===================================================================== */
-    const SRSEngine = (() => {
-      // Creates initial SRS record (reviewIndex = 0, dueDate = today) if none active/scheduled
-      async function createSRS(quiz, dateStr = Utils.getLocalDateStr()) {
-        if (!quiz || !quiz.srsEnabled) return null;
-        const intervals = Array.isArray(quiz.srsIntervals) && quiz.srsIntervals.length
-          ? quiz.srsIntervals
-          : DB.DEFAULT_SETTINGS.defaultSrsIntervals;
-        const existing = (await DB.getAll('srsRecords')).filter(
-          (r) => r.quizId === quiz.id && (r.status === 'scheduled' || r.status === 'postponed')
-        );
-        if (existing.length > 0) return existing[0];
-
-        const record = {
-          id: Utils.generateId('srs'),
-          quizId: quiz.id,
-          reviewIndex: 0,
-          dueDate: Utils.addDaysLocal(dateStr, intervals[0] || 0),
-          status: 'scheduled',
-          createdAt: Date.now(),
-          completedAt: null,
-          postponedFrom: null
-        };
-        await DB.put('srsRecords', record);
-        return record;
-      }
-
-      function getEffectiveStatus(record, todayStr = Utils.getLocalDateStr()) {
-        if (!record) return 'none';
-        if (record.status === 'completed' || record.status === 'cancelled') return record.status;
-        if (record.dueDate < todayStr) return 'overdue';
-        return record.status; // 'scheduled' or 'postponed'
-      }
-
-      async function getDueReviews(dateStr = Utils.getLocalDateStr(), allRecords = null) {
-        const records = allRecords || await DB.getAll('srsRecords');
-        return records.filter((r) => {
-          if (r.status === 'completed' || r.status === 'cancelled') return false;
-          return r.dueDate <= dateStr;
-        });
-      }
-
-      async function getOverdueReviews(todayStr = Utils.getLocalDateStr(), allRecords = null) {
-        const records = allRecords || await DB.getAll('srsRecords');
-        return records.filter((r) => {
-          if (r.status === 'completed' || r.status === 'cancelled') return false;
-          return r.dueDate < todayStr;
-        });
-      }
-
-      // Completes current SRS record and schedules next interval (advances reviewIndex by at most 1)
-      async function completeReview(srsId, completedAtMs = Date.now()) {
-        const record = await DB.getById('srsRecords', srsId);
-        if (!record) return null;
-        const quiz = await DB.getById('quizzes', record.quizId);
-
-        const completedDateStr = Utils.getLocalDateStr(new Date(completedAtMs));
-        record.status = 'completed';
-        record.completedAt = completedAtMs;
-        await DB.put('srsRecords', record);
-
-        let nextRecord = null;
-        if (quiz && quiz.srsEnabled) {
-          const intervals = Array.isArray(quiz.srsIntervals) && quiz.srsIntervals.length
-            ? quiz.srsIntervals
-            : DB.DEFAULT_SETTINGS.defaultSrsIntervals;
-          const nextIndex = (record.reviewIndex || 0) + 1;
-          if (nextIndex < intervals.length) {
-            const nextIntervalDays = Number(intervals[nextIndex] || 0);
-            nextRecord = {
-              id: Utils.generateId('srs'),
-              quizId: quiz.id,
-              reviewIndex: nextIndex,
-              dueDate: Utils.addDaysLocal(completedDateStr, nextIntervalDays),
-              status: 'scheduled',
-              createdAt: Date.now(),
-              completedAt: null,
-              postponedFrom: null
-            };
-            await DB.put('srsRecords', nextRecord);
-          }
-        }
-        return { completed: record, next: nextRecord };
-      }
-
-      // Postpones dueDate by days without incrementing reviewIndex
-      async function postponeReview(srsId, daysToAdd) {
-        const record = await DB.getById('srsRecords', srsId);
-        if (!record) return null;
-        const baseDate = record.dueDate || Utils.getLocalDateStr();
-        record.postponedFrom = record.postponedFrom || baseDate;
-        record.dueDate = Utils.addDaysLocal(baseDate, Number(daysToAdd || 1));
-        record.status = 'postponed';
-        await DB.put('srsRecords', record);
-        return record;
-      }
-
-      return {
-        createSRS,
-        getEffectiveStatus,
-        getDueReviews,
-        getOverdueReviews,
-        completeReview,
-        postponeReview
-      };
-    })();
-
-    /* =====================================================================
-       4. REVIEW ENGINE (ORDER, CHUNKING, SESSION STATE & ACCURACY)
+       3. REVIEW ENGINE (ORDER, CHUNKING, SESSION STATE & ACCURACY)
        ===================================================================== */
     const ReviewEngine = (() => {
       function shuffleArray(arr) {
@@ -1390,7 +1189,6 @@
         amountMode = '10',
         customAmount = 20,
         chunkSize = 10,
-        srsRecordId = null,
         modeLabel = 'standard'
       }) {
         const orderedAll = buildOrderedIds(questions, order);
@@ -1426,7 +1224,6 @@
         return {
           id: Utils.generateId('sess'),
           quizId,
-          srsRecordId,
           mode: modeLabel,
           order,
           chunkSize: effectiveChunk,
@@ -1501,7 +1298,7 @@
     })();
 
     /* =====================================================================
-       5. RFC-4180 CSV PARSER, VALIDATOR, IMPORT & EXPORT
+       4. RFC-4180 CSV PARSER, VALIDATOR, IMPORT & EXPORT
        ===================================================================== */
     const CSVService = (() => {
       // RFC-4180 parser supporting quoted fields, embedded commas, embedded \n/\r\n, escaped quotes ""
@@ -1688,15 +1485,14 @@
     })();
 
     /* =====================================================================
-       6. BACKUP & RESTORE SERVICE (VERSION 1, VALIDATE & INTEGRITY CHECK)
+       5. BACKUP & RESTORE SERVICE (VERSION 1, VALIDATE & INTEGRITY CHECK)
        ===================================================================== */
     const BackupService = (() => {
       async function exportBackup() {
-        const [folders, quizzes, questions, srsRecords, reviewSessions, settings] = await Promise.all([
+        const [folders, quizzes, questions, reviewSessions, settings] = await Promise.all([
           DB.getAll('folders'),
           DB.getAll('quizzes'),
           DB.getAll('questions'),
-          DB.getAll('srsRecords'),
           DB.getAll('reviewSessions'),
           DB.getSettings()
         ]);
@@ -1707,7 +1503,6 @@
           folders,
           quizzes,
           questions,
-          srsRecords,
           reviewSessions,
           settings
         };
@@ -1738,7 +1533,6 @@
         const rawFolders = Array.isArray(data.folders) ? data.folders : [];
         const rawQuizzes = Array.isArray(data.quizzes) ? data.quizzes : [];
         const rawQuestions = Array.isArray(data.questions) ? data.questions : [];
-        const rawSrs = Array.isArray(data.srsRecords) ? data.srsRecords : [];
         const rawSessions = Array.isArray(data.reviewSessions) ? data.reviewSessions : [];
         const rawSettings = data.settings && typeof data.settings === 'object' ? data.settings : {};
 
@@ -1768,10 +1562,6 @@
             name: String(q.name),
             language: String(q.language || 'en-US'),
             description: String(q.description || ''),
-            srsEnabled: Boolean(q.srsEnabled),
-            srsIntervals: Array.isArray(q.srsIntervals) && q.srsIntervals.length
-              ? q.srsIntervals.map(Number).filter((n) => !isNaN(n))
-              : [...DB.DEFAULT_SETTINGS.defaultSrsIntervals],
             createdAt: Number(q.createdAt || Date.now()),
             updatedAt: Number(q.updatedAt || Date.now())
           }));
@@ -1804,20 +1594,6 @@
             updatedAt: Number(q.updatedAt || Date.now())
           }));
 
-        // SRS records: must point to existing quiz
-        const srsRecords = rawSrs
-          .filter((r) => r && typeof r.id === 'string' && quizIds.has(r.quizId) && r.dueDate)
-          .map((r) => ({
-            id: r.id,
-            quizId: r.quizId,
-            reviewIndex: Number(r.reviewIndex || 0),
-            dueDate: String(r.dueDate),
-            status: ['scheduled', 'completed', 'postponed', 'cancelled'].includes(r.status) ? r.status : 'scheduled',
-            createdAt: Number(r.createdAt || Date.now()),
-            completedAt: r.completedAt || null,
-            postponedFrom: r.postponedFrom || null
-          }));
-
         // Review sessions: must point to existing quiz
         const reviewSessions = rawSessions
           .filter((s) => s && typeof s.id === 'string' && quizIds.has(s.quizId))
@@ -1834,14 +1610,12 @@
           folders,
           quizzes,
           questions,
-          srsRecords,
           reviewSessions,
           settings: rawSettings,
           summary: {
             folders: folders.length,
             quizzes: quizzes.length,
             questions: questions.length,
-            srsRecords: srsRecords.length,
             reviewSessions: reviewSessions.length
           }
         };
@@ -1853,14 +1627,12 @@
             DB.clearStore('folders'),
             DB.clearStore('quizzes'),
             DB.clearStore('questions'),
-            DB.clearStore('srsRecords'),
             DB.clearStore('reviewSessions')
           ]);
           await Promise.all([
             DB.putMany('folders', sanitized.folders),
             DB.putMany('quizzes', sanitized.quizzes),
             DB.putMany('questions', sanitized.questions),
-            DB.putMany('srsRecords', sanitized.srsRecords),
             DB.putMany('reviewSessions', sanitized.reviewSessions)
           ]);
           if (sanitized.settings && Object.keys(sanitized.settings).length > 0) {
@@ -1872,7 +1644,6 @@
             DB.putMany('folders', sanitized.folders),
             DB.putMany('quizzes', sanitized.quizzes),
             DB.putMany('questions', sanitized.questions),
-            DB.putMany('srsRecords', sanitized.srsRecords),
             DB.putMany('reviewSessions', sanitized.reviewSessions)
           ]);
         }
@@ -1886,7 +1657,7 @@
     })();
 
     /* =====================================================================
-       7. TTS SERVICE (BROWSER SPEECHSYNTHESIS API ONLY)
+       6. TTS SERVICE (BROWSER SPEECHSYNTHESIS API ONLY)
        ===================================================================== */
     const TTSService = (() => {
       function isSupported() {
@@ -1981,22 +1752,18 @@
     })();
 
     /* =====================================================================
-       8. APPLICATION STATE & UI CONTROLLER
+       7. APPLICATION STATE & UI CONTROLLER
        ===================================================================== */
     const App = (() => {
       const I18N = {
         en: {
           folderTree: 'Folder Tree',
-          noSrsForDate: 'No SRS schedules for this date.',
-          agendaTitle: 'Agenda — {date}',
           settings: 'Settings',
           quickSettings: '⚙ Settings',
           navLibrary: '📁 Library',
-          navSrs: '🗓 SRS Calendar',
           navStatistics: '📊 Statistics',
           navSettings: '⚙ Settings',
           mobileLibrary: 'Library',
-          mobileSrs: 'SRS',
           mobileStats: 'Stats',
           mobileSettings: 'Settings',
           uiLanguage: 'UI Language',
@@ -2006,16 +1773,12 @@
         },
         vi: {
           folderTree: 'Folder Tree',
-          noSrsForDate: 'No SRS schedules for this date.',
-          agendaTitle: 'Agenda — {date}',
           settings: 'Settings',
           quickSettings: '⚙ Settings',
           navLibrary: '📁 Library',
-          navSrs: '🗓 SRS Calendar',
           navStatistics: '📊 Statistics',
           navSettings: '⚙ Settings',
           mobileLibrary: 'Library',
-          mobileSrs: 'SRS',
           mobileStats: 'Stats',
           mobileSettings: 'Settings',
           uiLanguage: 'UI Language',
@@ -2035,7 +1798,7 @@
       }
 
       const state = {
-        activeTab: 'library', // 'library' | 'srs' | 'statistics' | 'settings'
+        activeTab: 'library', // 'library' | 'statistics' | 'settings'
         currentFolderId: null, // null = Root
         folderSort: 'createdAt', // 'name-asc' | 'name-desc' | 'createdAt'
         activeQuizId: null, // when viewing inside a quiz
@@ -2050,16 +1813,10 @@
         // Active review session
         activeSession: null,
         isSpeaking: false,
-        // SRS calendar state
-        calendarView: 'month', // 'month' | 'week' | 'day'
-        calendarAnchorDate: Utils.getLocalDateStr(),
-        selectedCalendarDate: Utils.getLocalDateStr(),
-        dismissedOverdueBanner: false,
         // Cached data
         folders: [],
         quizzes: [],
         questions: [],
-        srsRecords: [],
         reviewSessions: [],
         settings: { ...DB.DEFAULT_SETTINGS },
         dbError: null
@@ -2148,18 +1905,16 @@
           return;
         }
         try {
-          const [folders, quizzes, questions, srsRecords, reviewSessions, settings] = await Promise.all([
+          const [folders, quizzes, questions, reviewSessions, settings] = await Promise.all([
             DB.getAll('folders'),
             DB.getAll('quizzes'),
             DB.getAll('questions'),
-            DB.getAll('srsRecords'),
             DB.getAll('reviewSessions'),
             DB.getSettings()
           ]);
           state.folders = folders;
           state.quizzes = quizzes;
           state.questions = questions;
-          state.srsRecords = srsRecords;
           state.reviewSessions = reviewSessions;
           state.settings = settings;
           state.dbError = null;
@@ -2245,12 +2000,10 @@
 
         const qIdSet = new Set(stats.quizIds);
         const qIdsToDelete = state.questions.filter((q) => qIdSet.has(q.quizId)).map((q) => q.id);
-        const srsIdsToDelete = state.srsRecords.filter((r) => qIdSet.has(r.quizId)).map((r) => r.id);
         const sessIdsToDelete = state.reviewSessions.filter((s) => qIdSet.has(s.quizId)).map((s) => s.id);
 
         await Promise.all([
           DB.removeMany('questions', qIdsToDelete),
-          DB.removeMany('srsRecords', srsIdsToDelete),
           DB.removeMany('reviewSessions', sessIdsToDelete),
           DB.removeMany('quizzes', stats.quizIds),
           DB.removeMany('folders', stats.allFolderIds)
@@ -2274,7 +2027,7 @@
         const qCount = state.questions.filter((q) => q.quizId === quizId).length;
         const ok = await confirmDialog({
           title: `Delete quiz "${quiz.name}"`,
-          message: `This quiz has ${qCount} questions, along with related SRS schedules and review history.\n\nAre you sure you want to delete it?`,
+          message: `This quiz has ${qCount} questions, along with related review history.\n\nAre you sure you want to delete it?`,
           confirmText: 'Delete',
           cancelText: 'Cancel',
           danger: true
@@ -2282,12 +2035,10 @@
         if (!ok) return;
 
         const qIds = state.questions.filter((q) => q.quizId === quizId).map((q) => q.id);
-        const srsIds = state.srsRecords.filter((r) => r.quizId === quizId).map((r) => r.id);
         const sessIds = state.reviewSessions.filter((s) => s.quizId === quizId).map((s) => s.id);
 
         await Promise.all([
           DB.removeMany('questions', qIds),
-          DB.removeMany('srsRecords', srsIds),
           DB.removeMany('reviewSessions', sessIds),
           DB.remove('quizzes', quizId)
         ]);
@@ -2299,7 +2050,7 @@
       }
 
       /* =====================================================================
-         FOLDER & QUIZ MODALS (CREATE, RENAME, MOVE, DUPLICATE, SRS CONFIG)
+         FOLDER & QUIZ MODALS (CREATE, RENAME, MOVE, DUPLICATE)
          ===================================================================== */
       function openFolderModal(existingFolder = null, parentId = state.currentFolderId) {
         const nameInput = Utils.el('input', {
@@ -2420,33 +2171,8 @@
           text: existingQuiz ? existingQuiz.description || '' : ''
         });
 
-        const srsCheck = Utils.el('input', {
-          type: 'checkbox',
-          checked: existingQuiz ? Boolean(existingQuiz.srsEnabled) : false
-        });
-
-        const intervalsInput = Utils.el('input', {
-          type: 'text',
-          value: (existingQuiz && Array.isArray(existingQuiz.srsIntervals)
-            ? existingQuiz.srsIntervals
-            : state.settings.defaultSrsIntervals).join(', '),
-          placeholder: '0, 1, 2, 4, 7, 14, 30'
-        });
-
-        const intervalsBox = Utils.el('div', {
-          className: 'field-group',
-          style: { display: srsCheck.checked ? 'block' : 'none' }
-        }, [
-          Utils.el('label', { className: 'field-label', text: 'SRS intervals (days, comma-separated)' }),
-          intervalsInput
-        ]);
-
-        srsCheck.addEventListener('change', () => {
-          intervalsBox.style.display = srsCheck.checked ? 'block' : 'none';
-        });
-
         openModal({
-          title: existingQuiz ? 'Configure / Edit Quiz' : 'Create New Quiz',
+          title: existingQuiz ? 'Edit Quiz' : 'Create New Quiz',
           maxWidth: '480px',
           bodyNodes: [
             Utils.el('div', { className: 'field-group' }, [
@@ -2460,14 +2186,7 @@
             Utils.el('div', { className: 'field-group' }, [
               Utils.el('label', { className: 'field-label', text: 'Description' }),
               descInput
-            ]),
-            Utils.el('div', { className: 'field-group' }, [
-              Utils.el('label', { className: 'radio-pill' }, [
-                srsCheck,
-                Utils.el('span', { text: 'Enable SRS' })
-              ])
-            ]),
-            intervalsBox
+            ])
           ],
           footerNodes: [
             Utils.el('button', { type: 'button', text: 'Cancel', onClick: () => closeModal() }),
@@ -2481,46 +2200,25 @@
                   showToast('Quiz name cannot be empty.', 'error');
                   return;
                 }
-                const srsEnabled = srsCheck.checked;
-                const parsedIntervals = intervalsInput.value
-                  .split(',')
-                  .map((x) => Number(x.trim()))
-                  .filter((n) => !isNaN(n) && n >= 0);
-
-                const finalIntervals = parsedIntervals.length > 0
-                  ? parsedIntervals
-                  : [...state.settings.defaultSrsIntervals];
-
                 const now = Date.now();
-                let savedQuiz;
                 if (existingQuiz) {
-                  savedQuiz = {
+                  await DB.put('quizzes', {
                     ...existingQuiz,
                     name,
                     language: langSelect.value,
                     description: descInput.value.trim(),
-                    srsEnabled,
-                    srsIntervals: finalIntervals,
                     updatedAt: now
-                  };
-                  await DB.put('quizzes', savedQuiz);
+                  });
                 } else {
-                  savedQuiz = {
+                  await DB.put('quizzes', {
                     id: Utils.generateId('qz'),
                     folderId: folderId || null,
                     name,
                     language: langSelect.value,
                     description: descInput.value.trim(),
-                    srsEnabled,
-                    srsIntervals: finalIntervals,
                     createdAt: now,
                     updatedAt: now
-                  };
-                  await DB.put('quizzes', savedQuiz);
-                }
-
-                if (savedQuiz.srsEnabled) {
-                  await SRSEngine.createSRS(savedQuiz);
+                  });
                 }
 
                 closeModal();
@@ -2546,7 +2244,6 @@
           ...sourceQuiz,
           id: newQuizId,
           name: `${sourceQuiz.name} (Copy)`,
-          srsEnabled: false,
           createdAt: now,
           updatedAt: now
         };
@@ -2957,7 +2654,7 @@
       /* =====================================================================
          REVIEW SETUP MODAL & ACTIVE REVIEW SCREEN
          ===================================================================== */
-      function openReviewSetupModal(quiz, presetQuestionIds = null, srsRecordId = null, modeLabel = 'standard') {
+      function openReviewSetupModal(quiz, presetQuestionIds = null, modeLabel = 'standard') {
         const quizQuestions = state.questions.filter((q) => q.quizId === quiz.id);
         const pool = presetQuestionIds
           ? quizQuestions.filter((q) => presetQuestionIds.includes(q.id))
@@ -3051,7 +2748,6 @@
                   amountMode: selectedAmount,
                   customAmount: Number(customInput.value || 20),
                   chunkSize: Number(chunkInput.value || 10),
-                  srsRecordId,
                   modeLabel
                 });
                 state.activeSession = session;
@@ -3158,14 +2854,7 @@
           await DB.putMany('questions', updatedQuestions);
         }
 
-        // Complete linked SRS record if present
-        if (sess.srsRecordId) {
-          await SRSEngine.completeReview(sess.srsRecordId, sess.completedAt);
-          showToast('Review completed & next SRS schedule updated!', 'success');
-        } else {
-          showToast('Review completed.', 'success');
-        }
-
+        showToast('Review completed.', 'success');
         await reloadAllData();
         render();
       }
@@ -3800,10 +3489,7 @@
                 }),
                 Utils.el('div', { className: 'entity-meta', style: { marginTop: '6px' } }, [
                   Utils.el('span', { className: 'badge', text: `${qCount} questions` }),
-                  Utils.el('span', { className: 'badge', text: qz.language }),
-                  qz.srsEnabled
-                    ? Utils.el('span', { className: 'badge badge-accent', text: 'SRS On' })
-                    : Utils.el('span', { className: 'badge', text: 'SRS Off' })
+                  Utils.el('span', { className: 'badge', text: qz.language })
                 ]),
                 qz.description
                   ? Utils.el('p', {
@@ -3830,7 +3516,7 @@
                     render();
                   }
                 }),
-                Utils.el('button', { type: 'button', className: 'btn-sm', text: 'Edit / SRS', onClick: () => openQuizModal(qz) }),
+                Utils.el('button', { type: 'button', className: 'btn-sm', text: 'Edit', onClick: () => openQuizModal(qz) }),
                 Utils.el('button', { type: 'button', className: 'btn-sm', text: 'Duplicate', onClick: () => duplicateQuiz(qz.id) }),
                 Utils.el('button', { type: 'button', className: 'btn-sm', text: 'Move', onClick: () => openMoveQuizModal(qz) }),
                 Utils.el('button', {
@@ -3912,7 +3598,7 @@
           }),
           Utils.el('button', {
             type: 'button',
-            text: '⚙ Configure SRS',
+            text: '✎ Edit Quiz',
             onClick: () => openQuizModal(quiz)
           })
         ]);
@@ -4175,336 +3861,6 @@
       }
 
       /* =====================================================================
-         SRS CALENDAR TAB (MONTH / WEEK / DAY, OVERDUE, POSTPONE, COMPLETE)
-         ===================================================================== */
-      function openPostponeModal(record, quizName) {
-        let days = 1;
-        const customDaysInput = Utils.el('input', {
-          type: 'number',
-          min: '1',
-          max: '365',
-          value: '5',
-          style: { width: '100px', display: 'none' }
-        });
-
-        const presets = [
-          [1, '1 day'],
-          [2, '2 days'],
-          [3, '3 days'],
-          [7, '1 week'],
-          ['custom', 'Custom']
-        ];
-
-        const row = Utils.el('div', { className: 'radio-row' });
-        for (const [val, lbl] of presets) {
-          const r = Utils.el('input', {
-            type: 'radio',
-            name: 'postponeDaysRadio',
-            value: String(val),
-            checked: val === 1,
-            onChange: () => {
-              if (val === 'custom') {
-                customDaysInput.style.display = 'inline-block';
-                days = Number(customDaysInput.value || 1);
-              } else {
-                customDaysInput.style.display = 'none';
-                days = Number(val);
-              }
-            }
-          });
-          row.appendChild(Utils.el('label', { className: 'radio-pill' }, [r, Utils.el('span', { text: lbl })]));
-        }
-        customDaysInput.addEventListener('input', () => {
-          days = Math.max(1, Number(customDaysInput.value || 1));
-        });
-        row.appendChild(customDaysInput);
-
-        openModal({
-          title: `Postpone: ${quizName}`,
-          maxWidth: '440px',
-          bodyNodes: [
-            Utils.el('p', { style: { marginTop: 0, fontSize: '13.5px', color: 'var(--text-secondary)' }, text: `Current due: ${record.dueDate} (SRS #${record.reviewIndex + 1})` }),
-            row
-          ],
-          footerNodes: [
-            Utils.el('button', { type: 'button', text: 'Cancel', onClick: () => closeModal() }),
-            Utils.el('button', {
-              type: 'button',
-              className: 'btn-primary',
-              text: 'Postpone',
-              onClick: async () => {
-                await SRSEngine.postponeReview(record.id, days);
-                closeModal();
-                await reloadAllData();
-                showToast('SRS postponed.', 'success');
-                render();
-              }
-            })
-          ]
-        });
-      }
-
-      function renderSRSTab(container) {
-        const todayStr = Utils.getLocalDateStr();
-        const quizMap = new Map(state.quizzes.map((q) => [q.id, q]));
-
-        // Overdue reminder banner
-        const overdueList = state.srsRecords.filter((r) => SRSEngine.getEffectiveStatus(r, todayStr) === 'overdue');
-        if (overdueList.length > 0 && !state.dismissedOverdueBanner) {
-          container.appendChild(
-            Utils.el('div', { className: 'banner banner-danger' }, [
-              Utils.el('div', { style: { fontWeight: '700' }, text: `You have ${overdueList.length} overdue reviews.` }),
-              Utils.el('div', { className: 'toolbar-group' }, [
-                Utils.el('button', {
-                  type: 'button',
-                  className: 'btn-danger btn-sm',
-                  text: 'Review now',
-                  onClick: () => {
-                    const first = overdueList[0];
-                    const qz = quizMap.get(first.quizId);
-                    if (qz) openReviewSetupModal(qz, null, first.id, 'srs');
-                  }
-                }),
-                Utils.el('button', {
-                  type: 'button',
-                  className: 'btn-ghost btn-sm',
-                  text: 'Dismiss',
-                  onClick: () => {
-                    state.dismissedOverdueBanner = true;
-                    render();
-                  }
-                })
-              ])
-            ])
-          );
-        }
-
-        // View switch (Month / Week / Day) & navigation
-        const anchorDate = Utils.parseLocalDate(state.calendarAnchorDate);
-        const locale = state.settings?.language === 'vi' ? 'vi-VN' : 'en-US';
-        const monthTitle = anchorDate.toLocaleDateString(locale, { month: 'long', year: 'numeric' });
-
-        const viewButtons = ['month', 'week', 'day'].map((v) =>
-          Utils.el('button', {
-            type: 'button',
-            className: state.calendarView === v ? 'btn-primary btn-sm' : 'btn-sm',
-            text: v.charAt(0).toUpperCase() + v.slice(1),
-            onClick: () => { state.calendarView = v; render(); }
-          })
-        );
-
-        container.appendChild(
-          Utils.el('div', { className: 'toolbar' }, [
-            Utils.el('div', { className: 'toolbar-group' }, [
-              Utils.el('button', {
-                type: 'button',
-                className: 'btn-sm',
-                text: '← Prev',
-                onClick: () => {
-                  const d = Utils.parseLocalDate(state.calendarAnchorDate);
-                  if (state.calendarView === 'month') d.setMonth(d.getMonth() - 1);
-                  else if (state.calendarView === 'week') d.setDate(d.getDate() - 7);
-                  else d.setDate(d.getDate() - 1);
-                  state.calendarAnchorDate = Utils.getLocalDateStr(d);
-                  render();
-                }
-              }),
-              Utils.el('button', {
-                type: 'button',
-                className: 'btn-sm',
-                text: 'Today',
-                onClick: () => {
-                  state.calendarAnchorDate = todayStr;
-                  state.selectedCalendarDate = todayStr;
-                  render();
-                }
-              }),
-              Utils.el('button', {
-                type: 'button',
-                className: 'btn-sm',
-                text: 'Next →',
-                onClick: () => {
-                  const d = Utils.parseLocalDate(state.calendarAnchorDate);
-                  if (state.calendarView === 'month') d.setMonth(d.getMonth() + 1);
-                  else if (state.calendarView === 'week') d.setDate(d.getDate() + 7);
-                  else d.setDate(d.getDate() + 1);
-                  state.calendarAnchorDate = Utils.getLocalDateStr(d);
-                  render();
-                }
-              }),
-              Utils.el('h2', { style: { margin: '0 0 0 8px', fontSize: '18px' }, text: monthTitle })
-            ]),
-            Utils.el('div', { className: 'toolbar-group' }, viewButtons)
-          ])
-        );
-
-        // Build calendar dates list
-        let datesToRender = [];
-        if (state.calendarView === 'month') {
-          const y = anchorDate.getFullYear();
-          const m = anchorDate.getMonth();
-          const firstDay = new Date(y, m, 1);
-          // Monday start (0=Mon .. 6=Sun)
-          const startOffset = (firstDay.getDay() + 6) % 7;
-          const gridStart = new Date(y, m, 1 - startOffset);
-          for (let i = 0; i < 42; i++) {
-            const cellDate = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i);
-            datesToRender.push({
-              dateStr: Utils.getLocalDateStr(cellDate),
-              dayNum: cellDate.getDate(),
-              inMonth: cellDate.getMonth() === m
-            });
-          }
-        } else if (state.calendarView === 'week') {
-          const offset = (anchorDate.getDay() + 6) % 7;
-          const weekStart = new Date(anchorDate.getFullYear(), anchorDate.getMonth(), anchorDate.getDate() - offset);
-          for (let i = 0; i < 7; i++) {
-            const cellDate = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + i);
-            datesToRender.push({
-              dateStr: Utils.getLocalDateStr(cellDate),
-              dayNum: cellDate.getDate(),
-              inMonth: true
-            });
-          }
-        } else {
-          datesToRender.push({
-            dateStr: state.calendarAnchorDate,
-            dayNum: anchorDate.getDate(),
-            inMonth: true
-          });
-        }
-
-        const calCard = Utils.el('div', { className: 'card' });
-        if (state.calendarView !== 'day') {
-          const headers = Utils.el('div', { className: 'calendar-grid', style: { marginBottom: '4px' } });
-          for (const dName of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) {
-            headers.appendChild(Utils.el('div', { className: 'calendar-header-cell', text: dName }));
-          }
-          calCard.appendChild(headers);
-        }
-
-        const gridCols = state.calendarView === 'day' ? '1fr' : 'repeat(7, 1fr)';
-        const dayGrid = Utils.el('div', { className: 'calendar-grid', style: { gridTemplateColumns: gridCols } });
-
-        for (const item of datesToRender) {
-          const recs = state.srsRecords.filter((r) => r.dueDate === item.dateStr);
-          const pendingCount = recs.filter((r) => r.status !== 'completed' && r.status !== 'cancelled').length;
-          const completedCount = recs.filter((r) => r.status === 'completed').length;
-          const isOverdue = recs.some((r) => SRSEngine.getEffectiveStatus(r, todayStr) === 'overdue');
-          const isPostponed = recs.some((r) => r.status === 'postponed');
-
-          const cls = ['calendar-day'];
-          if (!item.inMonth && state.calendarView === 'month') cls.push('outside');
-          if (item.dateStr === todayStr) cls.push('today');
-          if (item.dateStr === state.selectedCalendarDate) cls.push('selected');
-
-          let badgeEl = null;
-          if (pendingCount > 0) {
-            const badgeClass = isOverdue ? 'badge-danger' : (isPostponed ? 'badge-warning' : 'badge-accent');
-            badgeEl = Utils.el('span', { className: `badge ${badgeClass}`, text: `${pendingCount} due` });
-          } else if (completedCount > 0) {
-            badgeEl = Utils.el('span', { className: 'badge badge-success', text: `✓ ${completedCount}` });
-          }
-
-          dayGrid.appendChild(
-            Utils.el('div', {
-              className: cls.join(' '),
-              title: item.dateStr,
-              'aria-label': item.dateStr,
-              onClick: () => {
-                state.selectedCalendarDate = item.dateStr;
-                render();
-              }
-            }, [
-              Utils.el('div', { style: { fontWeight: '700', fontSize: '13.5px' }, text: String(item.dayNum) }),
-              badgeEl || Utils.el('span', { className: 'day-sub', style: { fontSize: '11px', color: 'var(--text-muted)' }, text: '—' })
-            ])
-          );
-        }
-
-        calCard.appendChild(dayGrid);
-        container.appendChild(calCard);
-
-        // Selected Date Agenda Panel
-        const selDate = state.selectedCalendarDate || todayStr;
-        const dayRecords = state.srsRecords.filter((r) => r.dueDate === selDate);
-        const agendaCard = Utils.el('div', { className: 'card' }, [
-          Utils.el('h3', { style: { marginTop: 0 }, text: t('agendaTitle', { date: selDate }) })
-        ]);
-
-        if (dayRecords.length === 0) {
-          agendaCard.appendChild(Utils.el('p', { style: { color: 'var(--text-secondary)' }, text: t('noSrsForDate') }));
-        } else {
-          for (const rec of dayRecords) {
-            const qz = quizMap.get(rec.quizId);
-            if (!qz) continue;
-            const effStatus = SRSEngine.getEffectiveStatus(rec, todayStr);
-            const overdueDays = effStatus === 'overdue' ? Utils.diffDaysLocal(rec.dueDate, todayStr) : 0;
-
-            const statusBadge =
-              effStatus === 'completed'
-                ? Utils.el('span', { className: 'badge badge-success', text: '✓ Completed' })
-                : effStatus === 'overdue'
-                ? Utils.el('span', { className: 'badge badge-danger', text: `${overdueDays} days overdue` })
-                : effStatus === 'postponed'
-                ? Utils.el('span', { className: 'badge badge-warning', text: 'Postponed' })
-                : Utils.el('span', { className: 'badge badge-accent', text: 'Due' });
-
-            const actionRow = Utils.el('div', { className: 'toolbar-group' });
-            if (rec.status !== 'completed') {
-              actionRow.appendChild(
-                Utils.el('button', {
-                  type: 'button',
-                  className: 'btn-primary btn-sm',
-                  text: 'Review',
-                  onClick: () => openReviewSetupModal(qz, null, rec.id, 'srs')
-                })
-              );
-              actionRow.appendChild(
-                Utils.el('button', {
-                  type: 'button',
-                  className: 'btn-sm',
-                  text: 'Postpone',
-                  onClick: () => openPostponeModal(rec, qz.name)
-                })
-              );
-              actionRow.appendChild(
-                Utils.el('button', {
-                  type: 'button',
-                  className: 'btn-success btn-sm',
-                  text: 'Mark Completed',
-                  onClick: async () => {
-                    const ok = await confirmDialog({
-                      title: 'Mark Completed',
-                      message: 'Mark this SRS review as completed without reviewing?',
-                      confirmText: 'Complete',
-                      cancelText: 'Cancel'
-                    });
-                    if (!ok) return;
-                    await SRSEngine.completeReview(rec.id, Date.now());
-                    await reloadAllData();
-                    showToast('SRS marked as completed.', 'success');
-                    render();
-                  }
-                })
-              );
-            }
-
-            agendaCard.appendChild(
-              Utils.el('div', { className: 'entity-card', style: { marginBottom: '10px' } }, [
-                Utils.el('div', { className: 'toolbar', style: { marginBottom: '4px' } }, [
-                  Utils.el('strong', { text: `${qz.name} (SRS #${rec.reviewIndex + 1})` }),
-                  statusBadge
-                ]),
-                actionRow
-              ])
-            );
-          }
-        }
-        container.appendChild(agendaCard);
-      }
-
-      /* =====================================================================
          STATISTICS TAB
          ===================================================================== */
       function renderStatisticsTab(container) {
@@ -4598,7 +3954,6 @@
             }
           }
           const qAcc = Utils.calcAccuracy(cSum, wSum);
-          const nextSrs = state.srsRecords.find((r) => r.quizId === qz.id && r.status !== 'completed' && r.status !== 'cancelled');
 
           tbody.appendChild(
             Utils.el('tr', {}, [
@@ -4606,8 +3961,7 @@
               Utils.el('td', { text: String(qCount) }),
               Utils.el('td', { text: String(qSess.length) }),
               Utils.el('td', { text: qAcc === null ? 'N/A' : `${qAcc}%` }),
-              Utils.el('td', { text: lastRev }),
-              Utils.el('td', { text: nextSrs ? `${nextSrs.dueDate} (#${nextSrs.reviewIndex + 1})` : '—' })
+              Utils.el('td', { text: lastRev })
             ])
           );
         }
@@ -4621,8 +3975,7 @@
                   Utils.el('th', { text: 'Questions' }),
                   Utils.el('th', { text: 'Reviews' }),
                   Utils.el('th', { text: 'Accuracy' }),
-                  Utils.el('th', { text: 'Last reviewed' }),
-                  Utils.el('th', { text: 'Next SRS' })
+                  Utils.el('th', { text: 'Last reviewed' })
                 ])
               ]),
               tbody
@@ -4632,7 +3985,7 @@
       }
 
       /* =====================================================================
-         SETTINGS TAB (GENERAL, REVIEW, TTS, SRS, BACKUP/RESTORE, DEMO DATA)
+         SETTINGS TAB (GENERAL, REVIEW, TTS, BACKUP/RESTORE, DEMO DATA)
          ===================================================================== */
       function renderSettingsTab(container) {
         container.appendChild(
@@ -4685,11 +4038,6 @@
           voiceSelect.appendChild(opt);
         }
 
-        const defIntervalsInput = Utils.el('input', {
-          type: 'text',
-          value: (s.defaultSrsIntervals || DB.DEFAULT_SETTINGS.defaultSrsIntervals).join(', ')
-        });
-
         const settingsCard = Utils.el('div', { className: 'card' }, [
           Utils.el('h2', { style: { marginTop: 0 }, text: t('settings') }),
           Utils.el('div', { className: 'field-group' }, [
@@ -4722,19 +4070,11 @@
             Utils.el('label', { className: 'field-label', text: 'Preferred TTS Voice' }),
             voiceSelect
           ]),
-          Utils.el('div', { className: 'field-group' }, [
-            Utils.el('label', { className: 'field-label', text: 'Default SRS Intervals (days)' }),
-            defIntervalsInput
-          ]),
           Utils.el('button', {
             type: 'button',
             className: 'btn-primary',
             text: t('saveSettings'),
             onClick: async () => {
-              const parsed = defIntervalsInput.value
-                .split(',')
-                .map((x) => Number(x.trim()))
-                .filter((n) => !isNaN(n) && n >= 0);
               const updated = await DB.saveSettings({
                 language: langSelect.value,
                 theme: themeSelect.value,
@@ -4742,8 +4082,7 @@
                 allowAnswerChange: allowChangeCheck.checked,
                 autoNextQuestion: autoNextCheck.checked,
                 ttsRate: Number(rateSelect.value),
-                preferredVoice: voiceSelect.value,
-                defaultSrsIntervals: parsed.length > 0 ? parsed : [...DB.DEFAULT_SETTINGS.defaultSrsIntervals]
+                preferredVoice: voiceSelect.value
               });
               state.settings = updated;
               applyTheme(updated.theme);
@@ -4792,7 +4131,7 @@
             if (!validatedBackup) return;
             const ok = await confirmDialog({
               title: 'Restore Backup',
-              message: `Strategy: ${strategy === 'replace' ? 'Replace all existing data' : 'Merge with existing data'}\n\nFolders: ${validatedBackup.summary.folders}\nQuizzes: ${validatedBackup.summary.quizzes}\nQuestions: ${validatedBackup.summary.questions}\nSRS records: ${validatedBackup.summary.srsRecords}\n\nProceed?`,
+              message: `Strategy: ${strategy === 'replace' ? 'Replace all existing data' : 'Merge with existing data'}\n\nFolders: ${validatedBackup.summary.folders}\nQuizzes: ${validatedBackup.summary.quizzes}\nQuestions: ${validatedBackup.summary.questions}\n\nProceed?`,
               confirmText: 'Restore',
               cancelText: 'Cancel',
               danger: strategy === 'replace'
@@ -4820,7 +4159,7 @@
                 Utils.el('div', { className: 'banner banner-info' }, [
                   Utils.el('div', { style: { whiteSpace: 'pre-line', fontSize: '13.5px' } }, [
                     Utils.el('strong', { text: 'Backup Summary (Valid)\n' }),
-                    `Folders: ${sanitized.summary.folders}\nQuizzes: ${sanitized.summary.quizzes}\nQuestions: ${sanitized.summary.questions}\nSRS records: ${sanitized.summary.srsRecords}`
+                    `Folders: ${sanitized.summary.folders}\nQuizzes: ${sanitized.summary.quizzes}\nQuestions: ${sanitized.summary.questions}`
                   ])
                 ])
               );
@@ -4863,7 +4202,7 @@
               onClick: async () => {
                 const ok = await confirmDialog({
                   title: 'Clear All Data',
-                  message: 'Are you sure you want to delete all folders, quizzes, questions, SRS schedules, and history?',
+                  message: 'Are you sure you want to delete all folders, quizzes, questions, and history?',
                   confirmText: 'Delete All',
                   cancelText: 'Cancel',
                   danger: true
@@ -4873,7 +4212,6 @@
                   DB.clearStore('folders'),
                   DB.clearStore('quizzes'),
                   DB.clearStore('questions'),
-                  DB.clearStore('srsRecords'),
                   DB.clearStore('reviewSessions')
                 ]);
                 state.currentFolderId = null;
@@ -4915,9 +4253,7 @@
           folderId,
           name: 'N4 Conjunction Demo',
           language: 'ja-JP',
-          description: 'Sample offline quiz with Japanese TTS and SRS.',
-          srsEnabled: true,
-          srsIntervals: [...state.settings.defaultSrsIntervals],
+          description: 'Sample offline quiz with Japanese TTS.',
           createdAt: now,
           updatedAt: now
         };
@@ -4969,7 +4305,6 @@
         await DB.put('folders', folder);
         await DB.put('quizzes', quiz);
         await DB.putMany('questions', sampleQs);
-        await SRSEngine.createSRS(quiz);
         await reloadAllData();
         showToast('Demo data loaded (can be deleted anytime).', 'success');
         render();
@@ -4987,7 +4322,6 @@
 
         const navMap = {
           library: t('navLibrary'),
-          srs: t('navSrs'),
           statistics: t('navStatistics'),
           settings: t('navSettings')
         };
@@ -4998,7 +4332,6 @@
 
         const mobileMap = {
           library: t('mobileLibrary'),
-          srs: t('mobileSrs'),
           statistics: t('mobileStats'),
           settings: t('mobileSettings')
         };
@@ -5066,7 +4399,6 @@
         }
 
         if (state.activeTab === 'library') renderLibrary(main);
-        else if (state.activeTab === 'srs') renderSRSTab(main);
         else if (state.activeTab === 'statistics') renderStatisticsTab(main);
         else if (state.activeTab === 'settings') renderSettingsTab(main);
       }
