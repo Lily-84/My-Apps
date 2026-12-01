@@ -40,15 +40,18 @@
   #controls button:hover{background:#4ad4ff;color:#06121c;box-shadow:0 0 15px rgba(74,212,255,.5);}
   #skipBtn{padding:6px 14px;color:#ffd166;border-color:#ffd16666;}
   #skipBtn:hover{background:#ffd166;color:#06121c;box-shadow:0 0 15px rgba(255,209,102,.5);}
-  .settings-list{display:flex;flex-direction:column;gap:14px;max-width:420px;
+  .settings-list{display:flex;flex-direction:column;gap:14px;max-width:460px;
     padding:0 20px;width:100%;}
   .setting-row{display:flex;justify-content:space-between;align-items:center;
     background:linear-gradient(160deg,#1a2438,#0e1521);border:2px solid #26364f;
     border-radius:12px;padding:14px 20px;cursor:pointer;font-size:14px;
-    transition:.15s;font-weight:600;}
+    transition:.15s;font-weight:600;gap:14px;}
   .setting-row:hover{border-color:#4ad4ff;}
   .setting-row input[type="checkbox"]{width:24px;height:24px;cursor:pointer;
     accent-color:#4ad4ff;flex-shrink:0;}
+  .setting-row input[type="range"]{width:150px;cursor:pointer;
+    accent-color:#4ad4ff;flex-shrink:0;}
+  #zoomVal{color:#ffd166;font-weight:700;}
   #closeSettings{margin-top:22px;padding:12px 40px;font-size:15px;font-weight:700;
     cursor:pointer;background:linear-gradient(160deg,#1d4b6e,#123049);color:#8ef0ff;
     border:2px solid #4ad4ff;border-radius:12px;letter-spacing:2px;font-family:inherit;}
@@ -88,10 +91,14 @@
   <div class="settings-list">
     <label class="setting-row"><span>Show Joystick (mobile)</span>
       <input type="checkbox" id="setJoystick"></label>
+    <label class="setting-row"><span>Auto Shoot (nearest enemy)</span>
+      <input type="checkbox" id="setAutoShoot"></label>
     <label class="setting-row"><span>Limit Screen Shake</span>
       <input type="checkbox" id="setShake"></label>
     <label class="setting-row"><span>Cap Lifesteal per Second</span>
       <input type="checkbox" id="setLifestealCap"></label>
+    <label class="setting-row"><span>Map Zoom <b id="zoomVal">1.00x</b></span>
+      <input type="range" id="setZoom"></label>
   </div>
   <button id="closeSettings">CLOSE</button>
 </div>
@@ -571,6 +578,19 @@ const UPGRADES = [
   { id:'resist',        icon:'🔰', name:'Resistance', desc:'Reduce incoming debuff duration by 15%.',max:5,  apply(){ player.debuffResist = (player.debuffResist||0) + 0.15; } },
 ];
 
+/* ---------- RULES ---------- */
+const RULES = {
+  fullHealOnLevelUp: true,   // lên level hồi full máu
+};
+
+/* ---------- ZOOM LIMITS (chỉnh giới hạn zoom ở đây) ---------- */
+const ZOOM_LIMITS = {
+  min: 0.6,     // zoom xa nhất (thấy nhiều map)
+  max: 1.6,     // zoom gần nhất
+  step: 0.05,
+  default: 1.0,
+};
+
 /* ============================================================
    END DATA REGISTRIES
 ============================================================ */
@@ -601,11 +621,21 @@ function distPointToSegment(px, py, x1, y1, x2, y2){
   return Math.hypot(px - (x1+t*dx), py - (y1+t*dy));
 }
 
-const settings = { joystick: isTouch, shakeLimit: true, lifestealCap: true };
+const settings = {
+  joystick: isTouch,
+  shakeLimit: true,
+  lifestealCap: true,
+  autoShoot: false,
+  zoom: ZOOM_LIMITS.default,
+};
 try {
   const s = localStorage.getItem('votan_settings');
   if (s) Object.assign(settings, JSON.parse(s));
 } catch(e){}
+settings.zoom = clamp(
+  Number(settings.zoom) || ZOOM_LIMITS.default,
+  ZOOM_LIMITS.min, ZOOM_LIMITS.max
+);
 function saveSettings(){
   try { localStorage.setItem('votan_settings', JSON.stringify(settings)); } catch(e){}
 }
@@ -664,13 +694,39 @@ canvas.addEventListener('touchmove', handleTouchMove, { passive:false });
 canvas.addEventListener('touchend', handleTouchEnd, { passive:false });
 canvas.addEventListener('touchcancel', handleTouchEnd, { passive:false });
 
+/* Converts a screen coordinate (mouse/touch) into world space honoring current zoom. */
+function screenToWorld(sx, sy){
+  const z = settings.zoom || 1;
+  return {
+    x: (sx - W/2)/z + cam.x + W/2,
+    y: (sy - H/2)/z + cam.y + H/2
+  };
+}
+
+/* Returns nearest living enemy within maxDist (world units). */
+function findNearestEnemy(maxDist){
+  const lim = maxDist || Infinity;
+  let best = null, bd = lim * lim;
+  for (const e of enemies){
+    if (e.dead) continue;
+    const d = dist2(player.x, player.y, e.x, e.y);
+    if (d < bd){ bd = d; best = e; }
+  }
+  return best;
+}
+
 function getAimAngle(){
+  if (settings.autoShoot && player && enemies){
+    const t = findNearestEnemy(player.bulletRange);
+    if (t) return Math.atan2(t.y - player.y, t.x - player.x);
+  }
   if (touch.aim.active){
     const dx = touch.aim.cur.x - touch.aim.start.x;
     const dy = touch.aim.cur.y - touch.aim.start.y;
     if (Math.hypot(dx, dy) > 8) return Math.atan2(dy, dx);
   }
-  return Math.atan2(mouse.y + cam.y - player.y, mouse.x + cam.x - player.x);
+  const w = screenToWorld(mouse.x, mouse.y);
+  return Math.atan2(w.y - player.y, w.x - player.x);
 }
 
 /* ============ MAP ============ */
@@ -875,7 +931,7 @@ function reset(){
     slowField: 0, burn: 0, ricochet: 0, thorns: 0,
     tempBuffs: [], debuffs: [],
     skills: {}, skillCd: {},
-    lifestealCap: settings.lifestealCap ? 0.4 : 999,
+    lifestealCap: settings.lifestealCap ? 0.25 : 999,
     lifestealHealed: 0, lifestealTimer: 0,
     debuffResist: 0,
   };
@@ -1180,7 +1236,7 @@ function spawnBoss(){
   for (let i = 0; i < count; i++){
     const arch = BOSS_ARCHETYPES[(tier + i) % BOSS_ARCHETYPES.length];
     const angle = Math.random()*TAU;
-    const dist = Math.max(W, H)*0.6 + 180;
+    const dist = offscreenDist() + 180;
     const hp = Math.round((700 + tier*tier*600 + tier*350) * arch.hpMul * hpPerBossMul);
     const boss = {
       isBoss: true, tier, archetype: arch, attacks: arch.attacks,
@@ -1441,6 +1497,21 @@ function updatePlayer(dt){
 
 function updateShooting(dt){
   const fireRate = player.fireRate * getStatMult('fireRate');
+
+  // --- AUTO SHOOT: tự ngắm & bắn địch gần nhất trong tầm đạn ---
+  if (settings.autoShoot){
+    const target = findNearestEnemy(player.bulletRange);
+    if (target){
+      fireCooldown -= dt;
+      if (fireCooldown <= 0){
+        fireCooldown = 1 / fireRate;
+        shootAt(target.x, target.y);
+      }
+      return;
+    }
+    // không có địch -> rơi xuống điều khiển tay bên dưới
+  }
+
   if (touch.aim.active){
     const dx = touch.aim.cur.x - touch.aim.start.x;
     const dy = touch.aim.cur.y - touch.aim.start.y;
@@ -1457,7 +1528,8 @@ function updateShooting(dt){
   fireCooldown -= dt;
   if (mouse.down && fireCooldown <= 0){
     fireCooldown = 1 / fireRate;
-    shootAt(mouse.x + cam.x, mouse.y + cam.y);
+    const w = screenToWorld(mouse.x, mouse.y);
+    shootAt(w.x, w.y);
   }
 }
 
@@ -1637,6 +1709,12 @@ function gainXp(v){
     state.level++;
     state.xpNext = Math.floor(state.xpNext*1.35 + 9);
     state.pendingLevels++;
+
+    if (RULES.fullHealOnLevelUp){
+      player.hp = player.maxHp;
+      spawnParticles(player.x, player.y, '#5ce07a', 18, 300, 4);
+      spawnText(player.x, player.y - 40, 'FULL HP', true);
+    }
     spawnParticles(player.x, player.y, '#ffd166', 24, 340, 4);
   }
   checkLevelUp();
@@ -1710,10 +1788,15 @@ function spawnEnemyAt(type, x, y){
   });
 }
 
+function offscreenDist(){
+  const z = settings.zoom || 1;
+  return Math.hypot(W, H) / (2 * z);
+}
+
 function spawnEnemy(){
   const type = pickEnemyType();
   const angle = Math.random()*TAU;
-  const dist = Math.max(W, H)*0.62 + rand(120, 260);
+  const dist = offscreenDist() + rand(120, 260);
   spawnEnemyAt(type, player.x + Math.cos(angle)*dist, player.y + Math.sin(angle)*dist);
 }
 
@@ -1731,8 +1814,11 @@ function render(){
   ctx.fillRect(0, 0, W, H);
   const sx = cam.shake ? rand(-cam.shake, cam.shake) : 0;
   const sy = cam.shake ? rand(-cam.shake, cam.shake) : 0;
+  const zoom = settings.zoom || 1;
   ctx.save();
-  ctx.translate(-cam.x + sx, -cam.y + sy);
+  ctx.translate(W/2 + sx, H/2 + sy);
+  ctx.scale(zoom, zoom);
+  ctx.translate(-(cam.x + W/2), -(cam.y + H/2));
   drawGrid();
   drawZones();
   drawObstacles();
@@ -1772,12 +1858,17 @@ function render(){
 
 function drawGrid(){
   const g = 80;
-  const x0 = Math.floor(cam.x/g)*g, y0 = Math.floor(cam.y/g)*g;
+  const z = settings.zoom || 1;
+  const cx = cam.x + W/2, cy = cam.y + H/2;
+  const halfW = W/(2*z), halfH = H/(2*z);
+  const left = cx - halfW, top = cy - halfH;
+  const right = cx + halfW, bottom = cy + halfH;
+  const x0 = Math.floor(left/g)*g, y0 = Math.floor(top/g)*g;
   ctx.strokeStyle = 'rgba(110,170,255,0.055)';
-  ctx.lineWidth = 1;
+  ctx.lineWidth = 1/z;
   ctx.beginPath();
-  for (let x = x0; x < cam.x+W+g; x += g){ ctx.moveTo(x, cam.y); ctx.lineTo(x, cam.y+H); }
-  for (let y = y0; y < cam.y+H+g; y += g){ ctx.moveTo(cam.x, y); ctx.lineTo(cam.x+W, y); }
+  for (let x = x0; x <= right + g; x += g){ ctx.moveTo(x, top - g); ctx.lineTo(x, bottom + g); }
+  for (let y = y0; y <= bottom + g; y += g){ ctx.moveTo(left - g, y); ctx.lineTo(right + g, y); }
   ctx.stroke();
 }
 
@@ -1805,8 +1896,9 @@ function drawZones(){
 }
 
 function drawObstacles(){
+  const z = settings.zoom || 1;
   const cx = cam.x + W/2, cy = cam.y + H/2;
-  const obs = getNearbyObstacles(cx, cy, Math.max(W, H)/2 + 120);
+  const obs = getNearbyObstacles(cx, cy, Math.max(W, H)/(2*z) + 120);
   for (const o of obs){
     const g = ctx.createRadialGradient(o.x - o.r*0.35, o.y - o.r*0.35, o.r*0.1, o.x, o.y, o.r);
     g.addColorStop(0, '#2b3b54'); g.addColorStop(1, '#141c2b');
@@ -2303,13 +2395,25 @@ skipBtnEl.onclick = () => {
 const gearBtn = document.getElementById('gearBtn');
 const settingsEl = document.getElementById('settings');
 const setJoystickEl = document.getElementById('setJoystick');
+const setAutoShootEl = document.getElementById('setAutoShoot');
 const setShakeEl = document.getElementById('setShake');
 const setLifestealCapEl = document.getElementById('setLifestealCap');
+const setZoomEl = document.getElementById('setZoom');
+const zoomValEl = document.getElementById('zoomVal');
 const closeSettingsEl = document.getElementById('closeSettings');
+
+// Giới hạn zoom lấy từ ZOOM_LIMITS (không hardcode trong HTML)
+setZoomEl.min = ZOOM_LIMITS.min;
+setZoomEl.max = ZOOM_LIMITS.max;
+setZoomEl.step = ZOOM_LIMITS.step;
+
 function refreshSettingsUI(){
   setJoystickEl.checked = settings.joystick;
+  setAutoShootEl.checked = settings.autoShoot;
   setShakeEl.checked = settings.shakeLimit;
   setLifestealCapEl.checked = settings.lifestealCap;
+  setZoomEl.value = settings.zoom;
+  zoomValEl.textContent = Number(settings.zoom).toFixed(2) + 'x';
 }
 refreshSettingsUI();
 gearBtn.onclick = () => {
@@ -2332,6 +2436,10 @@ setJoystickEl.onchange = () => {
     touch.aim.active = false; touch.aim.id = null;
   }
 };
+setAutoShootEl.onchange = () => {
+  settings.autoShoot = setAutoShootEl.checked;
+  saveSettings();
+};
 setShakeEl.onchange = () => {
   settings.shakeLimit = setShakeEl.checked;
   saveSettings();
@@ -2339,6 +2447,14 @@ setShakeEl.onchange = () => {
 setLifestealCapEl.onchange = () => {
   settings.lifestealCap = setLifestealCapEl.checked;
   player.lifestealCap = settings.lifestealCap ? 0.4 + (upgradeLevels.lifesteal_cap || 0) * 0.10 : 999;
+  saveSettings();
+};
+setZoomEl.oninput = () => {
+  settings.zoom = clamp(
+    Number(setZoomEl.value) || ZOOM_LIMITS.default,
+    ZOOM_LIMITS.min, ZOOM_LIMITS.max
+  );
+  zoomValEl.textContent = settings.zoom.toFixed(2) + 'x';
   saveSettings();
 };
 
