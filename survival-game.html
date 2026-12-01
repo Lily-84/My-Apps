@@ -1,9 +1,12 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0">
-<title>Vô Tận Sinh Tồn</title>
+<meta name="ojapp:title" content="Endless Survival">
+<meta name="ojapp:icon" content="https://fonts.gstatic.com/s/e/notoemoji/latest/1f6e1/512.png">
+<script src="https://ojapp.app/js/ojapp_1p1a.js"></script>
+<title>Endless Survival</title>
 <style>
   *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
   html,body{width:100%;height:100%;overflow:hidden;background:#0a0d14;
@@ -72,63 +75,63 @@
   <button id="skipBtn">⚔ SKIP</button>
 </div>
 
-<div id="hint">WASD di chuyển • Chuột trái bắn • Nhặt vật phẩm • Boss định kỳ</div>
+<div id="hint">WASD move • Left Click shoot • Collect pickups • Periodic Bosses</div>
 
 <div id="levelup" class="overlay hidden">
-  <h2>LÊN CẤP <span class="hl" id="lvlText">1</span></h2>
-  <p class="sub">CHỌN MỘT NÂNG CẤP</p>
+  <h2>LEVEL UP <span class="hl" id="lvlText">1</span></h2>
+  <p class="sub">CHOOSE AN UPGRADE</p>
   <div id="cards" class="cards"></div>
 </div>
 
 <div id="settings" class="overlay hidden">
-  <h2>CÀI ĐẶT</h2>
+  <h2>SETTINGS</h2>
   <div class="settings-list">
-    <label class="setting-row"><span>Hiện Joystick (mobile)</span>
+    <label class="setting-row"><span>Show Joystick (mobile)</span>
       <input type="checkbox" id="setJoystick"></label>
-    <label class="setting-row"><span>Giới hạn rung màn hình</span>
+    <label class="setting-row"><span>Limit Screen Shake</span>
       <input type="checkbox" id="setShake"></label>
-    <label class="setting-row"><span>Giới hạn hút máu mỗi giây</span>
+    <label class="setting-row"><span>Cap Lifesteal per Second</span>
       <input type="checkbox" id="setLifestealCap"></label>
   </div>
-  <button id="closeSettings">ĐÓNG</button>
+  <button id="closeSettings">CLOSE</button>
 </div>
 
 <div id="gameover" class="overlay hidden">
-  <h1>BẠN ĐÃ CHẾT</h1>
+  <h1>YOU DIED</h1>
   <div id="stats"></div>
-  <button id="restart">CHƠI LẠI</button>
+  <button id="restart">PLAY AGAIN</button>
 </div>
 
 <script>
 /* ============================================================
    ╔══════════════════════════════════════════════════════════╗
-   ║              DATA REGISTRIES - CHỈNH SỬA Ở ĐÂY          ║
+   ║              DATA REGISTRIES - EDIT HERE                 ║
    ╚══════════════════════════════════════════════════════════╝
 ============================================================ */
 
-/* ---------- DEBUFFS (áp dụng lên NGƯỜI CHƠI) ---------- */
+/* ---------- DEBUFFS (applied to PLAYER) ---------- */
 const DEBUFFS = {
   silence: {
-    name:'Câm Lặng', icon:'🚫', color:'#888888', duration:5,
+    name:'Silence', icon:'🚫', color:'#888888', duration:5,
   },
   weaken: {
-    name:'Yếu Đuối', icon:'💔', color:'#ff6666', duration:6,
+    name:'Weaken', icon:'💔', color:'#ff6666', duration:6,
     dmgMul: 0.5,
   },
   slow: {
-    name:'Chậm Chạp', icon:'🐢', color:'#6666ff', duration:5,
+    name:'Slow', icon:'🐢', color:'#6666ff', duration:5,
     spdMul: 0.5, frMul: 0.7,
   },
   burn: {
-    name:'Bỏng', icon:'🔥', color:'#ff6600', duration:4,
+    name:'Burn', icon:'🔥', color:'#ff6600', duration:4,
     dot: 8, dotTick: 0.5,
   },
   poison: {
-    name:'Nhiễm Độc', icon:'☠️', color:'#6bff6b', duration:6,
+    name:'Poison', icon:'☠️', color:'#6bff6b', duration:6,
     dot: 5, dotTick: 0.5,
   },
   purge: {
-    name:'Thanh Tẩy', icon:'💫', color:'#ff40ff', duration: 0,
+    name:'Purge', icon:'💫', color:'#ff40ff', duration: 0,
     onApply(){
       player.tempBuffs = [];
       buffs.xpboost.time = 0;
@@ -137,7 +140,7 @@ const DEBUFFS = {
   },
 };
 
-/* ---------- ZONE_TYPES (vùng debuff trên map) ---------- */
+/* ---------- ZONE_TYPES (debuff zones on map) ---------- */
 const ZONE_TYPES = {
   poison:  { color:'#6bff6b', debuff:'poison', dot: 4, dotTick: 0.6 },
   burn:    { color:'#ff6b3d', debuff:'burn',   dot: 6, dotTick: 0.5 },
@@ -313,7 +316,7 @@ const BEHAVIORS = {
     }
   },
   fortress(e, dt){
-    // Đứng yên - sinh quái + bắn
+    // Stationary - spawns enemies + shoots
     e.state.spawnCd = (e.state.spawnCd ?? 4) - dt;
     e.state.shootCd = (e.state.shootCd ?? 2) - dt;
     if (e.state.spawnCd <= 0){
@@ -351,7 +354,7 @@ const ENEMY_TYPES = {
   berserker: { r:22, hp:130, speed:78,  dmg:32, xp:45,  color:'#ff4040', glow:'#ff0000', shape:'star',     behavior:'charger' },
   sorcerer:  { r:18, hp:60,  speed:55,  dmg:16, xp:40,  color:'#40e0ff', glow:'#0090ff', shape:'hex',      behavior:'teleporter' },
   titan:     { r:42, hp:500, speed:35,  dmg:45, xp:150, color:'#802020', glow:'#ff2020', shape:'octagon',  behavior:'titan' },
-  // === MỚI ===
+  // === NEW ===
   shielded:  { r:22, hp:80,  speed:85,  dmg:18, xp:45,  color:'#80c0ff', glow:'#40a0ff', shape:'circle',   behavior:'chase',    shield:120 },
   fortress:  { r:46, hp:500, speed:0,   dmg:22, xp:120, color:'#b08040', glow:'#ff9040', shape:'square',   behavior:'fortress' },
   silencer:  { r:18, hp:55,  speed:75,  dmg:12, xp:40,  color:'#a040ff', glow:'#8020ff', shape:'star',     behavior:'debuffShooter', debuffOnShot:'silence', debuffOnHit:'silence' },
@@ -372,7 +375,7 @@ const SPAWN_TABLE = [
   { type:'sorcerer',  weight:8,   minTime:130 },
   { type:'berserker', weight:5,   minTime:150 },
   { type:'titan',     weight:2,   minTime:200 },
-  // === MỚI ===
+  // === NEW ===
   { type:'venomite',  weight:10,  minTime:60 },
   { type:'shielded',  weight:8,   minTime:100 },
   { type:'silencer',  weight:6,   minTime:140 },
@@ -383,25 +386,24 @@ const SPAWN_TABLE = [
 
 /* ---------- BOSS_ARCHETYPES ---------- */
 const BOSS_ARCHETYPES = [
-  { name:'Cuồng Bạo', color:'#ff5a5a', glow:'#ff2d2d', attacks:['charge','burst','aim'], hpMul:1.00, spdMul:1.20, dmgMul:1.15 },
-  { name:'Triệu Hồi', color:'#a06bff', glow:'#7d3cff', attacks:['summon','aim','burst'], hpMul:0.90, spdMul:0.85, dmgMul:0.95 },
-  { name:'Xạ Thủ',    color:'#4ad4ff', glow:'#0090ff', attacks:['aim','aim','charge'],   hpMul:0.85, spdMul:1.00, dmgMul:1.30 },
-  { name:'Hộ Vệ',     color:'#5ce07a', glow:'#2fb84a', attacks:['burst','burst','charge'],hpMul:1.40, spdMul:0.75, dmgMul:0.90 },
-  { name:'Hỗn Loạn',  color:'#ff6bcb', glow:'#ff2da0', attacks:['aim','charge','burst','summon'], hpMul:1.00, spdMul:1.05, dmgMul:1.00 },
-  // === MỚI ===
-  { name:'Hủy Diệt',  color:'#ff2020', glow:'#ff0000', attacks:['debuffZone','burst','aim'], hpMul:1.10, spdMul:0.95, dmgMul:1.10, debuffType:'burn' },
-  { name:'Tà Thuật',  color:'#a020ff', glow:'#6000ff', attacks:['debuffShot','summon','aim'], hpMul:0.95, spdMul:1.00, dmgMul:1.05, debuffType:'silence' },
-  { name:'Nguyền Rủa',color:'#40ff40', glow:'#00ff00', attacks:['debuffZone','debuffShot','burst'], hpMul:1.00, spdMul:0.90, dmgMul:1.00, debuffType:'poison' },
+  { name:'Berserker',  color:'#ff5a5a', glow:'#ff2d2d', attacks:['charge','burst','aim'], hpMul:1.00, spdMul:1.20, dmgMul:1.15 },
+  { name:'Summoner',   color:'#a06bff', glow:'#7d3cff', attacks:['summon','aim','burst'], hpMul:0.90, spdMul:0.85, dmgMul:0.95 },
+  { name:'Marksman',   color:'#4ad4ff', glow:'#0090ff', attacks:['aim','aim','charge'],   hpMul:0.85, spdMul:1.00, dmgMul:1.30 },
+  { name:'Guardian',   color:'#5ce07a', glow:'#2fb84a', attacks:['burst','burst','charge'],hpMul:1.40, spdMul:0.75, dmgMul:0.90 },
+  { name:'Chaos',      color:'#ff6bcb', glow:'#ff2da0', attacks:['aim','charge','burst','summon'], hpMul:1.00, spdMul:1.05, dmgMul:1.00 },
+  // === NEW ===
+  { name:'Annihilator',color:'#ff2020', glow:'#ff0000', attacks:['debuffZone','burst','aim'], hpMul:1.10, spdMul:0.95, dmgMul:1.10, debuffType:'burn' },
+  { name:'Warlock',    color:'#a020ff', glow:'#6000ff', attacks:['debuffShot','summon','aim'], hpMul:0.95, spdMul:1.00, dmgMul:1.05, debuffType:'silence' },
+  { name:'Blight',     color:'#40ff40', glow:'#00ff00', attacks:['debuffZone','debuffShot','burst'], hpMul:1.00, spdMul:0.90, dmgMul:1.00, debuffType:'poison' },
 ];
 
 /* ---------- SKILLS ---------- */
 const SKILLS = {
   melee: {
-    id:'melee', name:'Chém', icon:'🗡️', max:5,
-    desc:'Tự động chém kẻ địch xung quanh.',
+    id:'melee', name:'Slash', icon:'🗡️', max:5,
+    desc:'Automatically slashes nearby enemies.',
     cooldown: 1.1,
     fire(player){
-      const dmg = player.damage * 0.8 * getStatMult('damage') / getStatMult('damage');
       const radius = 90;
       visuals.push({ type:'slash', x:player.x, y:player.y, r:radius, life:0.22, max:0.22 });
       for (const e of enemies){
@@ -414,8 +416,8 @@ const SKILLS = {
     },
   },
   laser: {
-    id:'laser', name:'Laze', icon:'🔫', max:5,
-    desc:'Bắn tia laze xuyên qua kẻ địch.',
+    id:'laser', name:'Laser', icon:'🔫', max:5,
+    desc:'Fires a laser beam piercing through enemies.',
     cooldown: 2.4,
     fire(player){
       const angle = getAimAngle();
@@ -433,8 +435,8 @@ const SKILLS = {
     },
   },
   meteor: {
-    id:'meteor', name:'Thiên Thạch', icon:'☄️', max:5,
-    desc:'Triệu hồi thiên thạch rơi xuống kẻ địch.',
+    id:'meteor', name:'Meteor', icon:'☄️', max:5,
+    desc:'Calls down a meteor onto enemies.',
     cooldown: 3.0,
     fire(player){
       const targets = enemies.filter(e => !e.dead);
@@ -453,13 +455,13 @@ const SKILLS = {
 
 /* ---------- PICKUP_TYPES ---------- */
 const PICKUP_TYPES = [
-  { id:'heal', icon:'❤️', color:'#ff5a7a', name:'Hồi Máu',
+  { id:'heal', icon:'❤️', color:'#ff5a7a', name:'Heal',
     apply(){
       player.hp = Math.min(player.maxHp, player.hp + player.maxHp*0.4);
       spawnText(player.x, player.y - 30, '+' + Math.round(player.maxHp*0.4) + ' HP', false);
     }
   },
-  { id:'xp', icon:'💎', color:'#4ad4ff', name:'Hút XP',
+  { id:'xp', icon:'💎', color:'#4ad4ff', name:'XP Magnet',
     apply(){
       magnetTime = 2.5;
       for (const o of orbs){
@@ -468,52 +470,52 @@ const PICKUP_TYPES = [
         o.vx = (dx/d)*1400; o.vy = (dy/d)*1400;
       }
       spawnParticles(player.x, player.y, '#4ad4ff', 20, 320, 4);
-      spawnText(player.x, player.y - 30, 'HÚT XP!', true);
+      spawnText(player.x, player.y - 30, 'XP MAGNET!', true);
     }
   },
-  { id:'xpbook', icon:'📕', color:'#ff6bcb', name:'Sách XP',
+  { id:'xpbook', icon:'📕', color:'#ff6bcb', name:'XP Tome',
     apply(){
       player.xpMult += 0.05;
       spawnParticles(player.x, player.y, '#ff6bcb', 24, 340, 5);
       spawnText(player.x, player.y - 30, '+5% XP', true);
     }
   },
-  { id:'dmg_stack', icon:'🔥', color:'#ff5a4a', name:'Cuồng Chiến',
+  { id:'dmg_stack', icon:'🔥', color:'#ff5a4a', name:'War Frenzy',
     apply(){ applyTempBuff('damage', 1.30, 18);
       spawnParticles(player.x, player.y, '#ff5a4a', 18, 300, 4);
       spawnText(player.x, player.y - 30, '+30% DMG (18s)', true); }
   },
-  { id:'spd_stack', icon:'🌪️', color:'#5ce07a', name:'Cuồng Phong',
+  { id:'spd_stack', icon:'🌪️', color:'#5ce07a', name:' Gale Force',
     apply(){ applyTempBuff('speed', 1.30, 15);
       spawnParticles(player.x, player.y, '#5ce07a', 18, 300, 4);
       spawnText(player.x, player.y - 30, '+30% SPD (15s)', true); }
   },
-  { id:'fr_stack', icon:'⚡', color:'#ffd166', name:'Cuồng Nộ',
+  { id:'fr_stack', icon:'⚡', color:'#ffd166', name:'Bloodlust',
     apply(){ applyTempBuff('fireRate', 1.35, 15);
       spawnParticles(player.x, player.y, '#ffd166', 18, 300, 4);
       spawnText(player.x, player.y - 30, '+35% FR (15s)', true); }
   },
-  { id:'damage', icon:'⚔️', color:'#ff9b4a', name:'Bạo Kích',
+  { id:'damage', icon:'⚔️', color:'#ff9b4a', name:'Power Surge',
     apply(){ applyTempBuff('damage', 1.9, 10);
       spawnParticles(player.x, player.y, '#ff9b4a', 18, 280, 4);
       spawnText(player.x, player.y - 30, 'x1.9 DMG', true); }
   },
-  { id:'firerate', icon:'💥', color:'#ffd166', name:'Bắn Nhanh',
+  { id:'firerate', icon:'💥', color:'#ffd166', name:'Rapid Fire',
     apply(){ applyTempBuff('fireRate', 1.8, 10);
       spawnParticles(player.x, player.y, '#ffd166', 18, 280, 4);
       spawnText(player.x, player.y - 30, 'x1.8 FR', true); }
   },
-  { id:'speed', icon:'💨', color:'#5ce07a', name:'Tăng Tốc',
+  { id:'speed', icon:'💨', color:'#5ce07a', name:'Haste',
     apply(){ applyTempBuff('speed', 1.5, 10);
       spawnParticles(player.x, player.y, '#5ce07a', 18, 280, 4);
       spawnText(player.x, player.y - 30, 'x1.5 SPD', true); }
   },
-  { id:'shield', icon:'🛡️', color:'#8ef0ff', name:'Khiên',
+  { id:'shield', icon:'🛡️', color:'#8ef0ff', name:'Shield',
     apply(){ player.invuln = Math.max(player.invuln, 4.5);
       spawnParticles(player.x, player.y, '#8ef0ff', 24, 300, 5);
-      spawnText(player.x, player.y - 30, 'KHIÊN', true); }
+      spawnText(player.x, player.y - 30, 'SHIELD', true); }
   },
-  { id:'bomb', icon:'💣', color:'#ff5a5a', name:'Bom Nổ',
+  { id:'bomb', icon:'💣', color:'#ff5a5a', name:'Bomb',
     apply(){ explode(player.x, player.y, 360, 90 + state.level*18);
       spawnText(player.x, player.y - 30, 'BOOM!', true); }
   },
@@ -527,44 +529,44 @@ const PICKUP_TYPES = [
       spawnParticles(player.x, player.y, '#5ce07a', 20, 320, 4);
       spawnText(player.x, player.y - 30, 'LUCKY', true); }
   },
-  // === MỚI: vật phẩm xóa debuff ===
-  { id:'cleanse', icon:'✨', color:'#ffffff', name:'Tẩy Uế',
+  // === NEW: debuff-cleansing pickup ===
+  { id:'cleanse', icon:'✨', color:'#ffffff', name:'Cleanse',
     apply(){
       player.debuffs = [];
       player.hp = Math.min(player.maxHp, player.hp + player.maxHp * 0.15);
       spawnParticles(player.x, player.y, '#ffffff', 30, 400, 5);
-      spawnText(player.x, player.y - 30, 'TẨY UẾ!', true);
+      spawnText(player.x, player.y - 30, 'CLEANSED!', true);
     }
   },
 ];
 
 /* ---------- UPGRADES ---------- */
 const UPGRADES = [
-  { id:'damage',   icon:'⚔️', name:'Đạn Mạnh',    desc:'+25% sát thương đạn.',                 max:99, apply(){ player.damage *= 1.25; } },
-  { id:'firerate', icon:'⚡', name:'Bắn Nhanh',   desc:'+20% tốc độ bắn.',                     max:99, apply(){ player.fireRate *= 1.20; } },
-  { id:'multishot',icon:'🔱', name:'Đa Đạn',      desc:'+1 đạn mỗi lần bắn.',                  max:6,  apply(){ player.bulletsPerShot++; } },
-  { id:'speed',    icon:'👟', name:'Nhanh Nhẹn',  desc:'+12% tốc độ di chuyển.',               max:99, apply(){ player.speed *= 1.12; } },
-  { id:'hp',       icon:'❤️', name:'Sinh Lực',    desc:'+30 máu tối đa và hồi đầy máu.',       max:99, apply(){ player.maxHp += 30; player.hp = player.maxHp; } },
-  { id:'pierce',   icon:'🎯', name:'Xuyên Phá',   desc:'Đạn xuyên thêm 1 kẻ địch.',            max:5,  apply(){ player.pierce++; } },
-  { id:'crit',     icon:'💥', name:'Chí Mạng',    desc:'+8% tỉ lệ chí mạng (x2 sát thương).',  max:99, apply(){ player.critChance += 0.08; } },
-  { id:'lifesteal',icon:'🩸', name:'Hút Máu',     desc:'Hồi máu bằng 4% sát thương gây ra.',   max:99, apply(){ player.lifesteal += 0.04; } },
-  { id:'explosive',icon:'💣', name:'Đạn Nổ',      desc:'Đạn nổ lan sát thương xung quanh.',    max:5,  apply(){ player.explosive++; } },
-  { id:'homing',   icon:'🧭', name:'Truy Đuổi',   desc:'Đạn tự bám theo kẻ địch.',             max:4,  apply(){ player.homing++; } },
-  { id:'bspeed',   icon:'🚀', name:'Đạn Bay Xa',  desc:'+20% tốc độ và tầm bay của đạn.',      max:99, apply(){ player.bulletSpeed *= 1.2; player.bulletRange *= 1.15; } },
-  { id:'regen',    icon:'🌿', name:'Tái Sinh',    desc:'Hồi 1.5 máu mỗi giây.',                max:99, apply(){ player.regen += 1.5; } },
-  { id:'xpgain',   icon:'📖', name:'Học Giả',     desc:'+20% kinh nghiệm nhận được.',          max:20, apply(){ player.xpMult *= 1.20; } },
-  { id:'luck',     icon:'🍀', name:'May Mắn',     desc:'+3% tỉ lệ quái rơi vật phẩm.',         max:20, apply(){ player.luck += 0.03; } },
-  { id:'orbit',    icon:'🌀', name:'Hộ Vệ',       desc:'+1 quả cầu bay quanh gây sát thương.', max:5,  apply(){ player.orbits++; } },
-  { id:'slow',     icon:'❄️', name:'Băng Giá',    desc:'Làm chậm kẻ địch ở gần.',              max:5,  apply(){ player.slowField++; } },
-  { id:'burn',     icon:'🔥', name:'Thiêu Đốt',   desc:'Đạn gây cháy, sát thương theo thời gian.', max:5, apply(){ player.burn++; } },
-  { id:'ricochet', icon:'🎱', name:'Nảy Đạn',     desc:'Đạn nảy sang kẻ địch khác khi trúng.', max:3,  apply(){ player.ricochet++; } },
-  { id:'thorns',   icon:'🌵', name:'Gai Nhọn',    desc:'Phản lại 15% sát thương khi bị chạm.', max:5,  apply(){ player.thorns += 0.15; } },
-  { id:'skill_melee',  icon:'🗡️', name:'Chém',       desc:'Mở khóa/Cường hóa chém xung quanh.', max:5, apply(){ unlockSkill('melee'); } },
-  { id:'skill_laser',  icon:'🔫', name:'Laze',       desc:'Mở khóa/Cường hóa tia laze.',        max:5, apply(){ unlockSkill('laser'); } },
-  { id:'skill_meteor', icon:'☄️', name:'Thiên Thạch', desc:'Mở khóa/Cường hóa thiên thạch rơi.', max:5, apply(){ unlockSkill('meteor'); } },
-  // === MỚI ===
-  { id:'lifesteal_cap', icon:'💗', name:'Hấp Huyết',  desc:'Nâng giới hạn hút máu/giây (+10%).',   max:5, apply(){ player.lifestealCap += 0.10; } },
-  { id:'resist',        icon:'🔰', name:'Kháng Cự',   desc:'Giảm 15% thời gian debuff nhận vào.',  max:5, apply(){ player.debuffResist = (player.debuffResist||0) + 0.15; } },
+  { id:'damage',   icon:'⚔️', name:'Heavy Shot',   desc:'+25% projectile damage.',                max:99, apply(){ player.damage *= 1.25; } },
+  { id:'firerate', icon:'⚡', name:'Quick Shot',   desc:'+20% fire rate.',                        max:99, apply(){ player.fireRate *= 1.20; } },
+  { id:'multishot',icon:'🔱', name:'Multishot',    desc:'+1 projectile per shot.',                max:6,  apply(){ player.bulletsPerShot++; } },
+  { id:'speed',    icon:'👟', name:'Agility',      desc:'+12% movement speed.',                   max:99, apply(){ player.speed *= 1.12; } },
+  { id:'hp',       icon:'❤️', name:'Vitality',     desc:'+30 max HP and full heal.',              max:99, apply(){ player.maxHp += 30; player.hp = player.maxHp; } },
+  { id:'pierce',   icon:'🎯', name:'Pierce',       desc:'Projectiles pierce +1 enemy.',           max:5,  apply(){ player.pierce++; } },
+  { id:'crit',     icon:'💥', name:'Critical Hit', desc:'+8% crit chance (x2 damage).',           max:99, apply(){ player.critChance += 0.08; } },
+  { id:'lifesteal',icon:'🩸', name:'Lifesteal',    desc:'Heal for 4% of damage dealt.',           max:99, apply(){ player.lifesteal += 0.04; } },
+  { id:'explosive',icon:'💣', name:'Explosive',    desc:'Projectiles explode on impact.',         max:5,  apply(){ player.explosive++; } },
+  { id:'homing',   icon:'🧭', name:'Homing',       desc:'Projectiles home in on enemies.',        max:4,  apply(){ player.homing++; } },
+  { id:'bspeed',   icon:'🚀', name:'Ballistics',   desc:'+20% bullet speed and +15% range.',      max:99, apply(){ player.bulletSpeed *= 1.2; player.bulletRange *= 1.15; } },
+  { id:'regen',    icon:'🌿', name:'Regeneration', desc:'Regenerate 1.5 HP per second.',          max:99, apply(){ player.regen += 1.5; } },
+  { id:'xpgain',   icon:'📖', name:'Scholar',      desc:'+20% XP gained.',                        max:20, apply(){ player.xpMult *= 1.20; } },
+  { id:'luck',     icon:'🍀', name:'Fortune',      desc:'+3% enemy pickup drop chance.',          max:20, apply(){ player.luck += 0.03; } },
+  { id:'orbit',    icon:'🌀', name:'Orbitals',     desc:'+1 orbiting sphere dealing damage.',      max:5,  apply(){ player.orbits++; } },
+  { id:'slow',     icon:'❄️', name:'Frost Aura',   desc:'Slows nearby enemies.',                  max:5,  apply(){ player.slowField++; } },
+  { id:'burn',     icon:'🔥', name:'Incendiary',   desc:'Shots burn enemies over time.',          max:5,  apply(){ player.burn++; } },
+  { id:'ricochet', icon:'🎱', name:'Ricochet',     desc:'Shots bounce to another enemy on hit.',  max:3,  apply(){ player.ricochet++; } },
+  { id:'thorns',   icon:'🌵', name:'Thorns',       desc:'Reflect 15% damage on contact.',         max:5,  apply(){ player.thorns += 0.15; } },
+  { id:'skill_melee',  icon:'🗡️', name:'Slash',        desc:'Unlock/Upgrade nearby slash skill.',      max:5,  apply(){ unlockSkill('melee'); } },
+  { id:'skill_laser',  icon:'🔫', name:'Laser',        desc:'Unlock/Upgrade piercing laser skill.',     max:5,  apply(){ unlockSkill('laser'); } },
+  { id:'skill_meteor', icon:'☄️', name:'Meteor',       desc:'Unlock/Upgrade falling meteor skill.',     max:5,  apply(){ unlockSkill('meteor'); } },
+  // === NEW ===
+  { id:'lifesteal_cap', icon:'💗', name:'Siphon',     desc:'Increase lifesteal/sec cap (+10%).',    max:5,  apply(){ player.lifestealCap += 0.10; } },
+  { id:'resist',        icon:'🔰', name:'Resistance', desc:'Reduce incoming debuff duration by 15%.',max:5,  apply(){ player.debuffResist = (player.debuffResist||0) + 0.15; } },
 ];
 
 /* ============================================================
@@ -749,7 +751,6 @@ function getStatMult(stat){
     }
   }
   let mult = 1 + add;
-  // Debuff penalty
   for (const d of player.debuffs){
     const def = DEBUFFS[d.type];
     if (!def) continue;
@@ -922,7 +923,7 @@ function showLevelUpUI(){
     el.innerHTML = `<div class="icon">${u.icon}</div>
       <div class="name">${u.name}</div>
       <div class="desc">${u.desc}</div>
-      <div class="lv">${lv>0 ? `Cấp ${lv} → ${lv+1}` : 'MỚI'}</div>`;
+      <div class="lv">${lv>0 ? `Lv ${lv} → ${lv+1}` : 'NEW'}</div>`;
     el.onclick = () => chooseUpgrade(u);
     box.appendChild(el);
   }
@@ -984,7 +985,6 @@ function dropPickupOfType(id, x, y){
 function damageEnemy(e, dmg, crit){
   if (e.dead) return;
   let remainingDmg = dmg;
-  // Shield absorbs first
   if (e.shield > 0){
     const absorbed = Math.min(e.shield, remainingDmg);
     e.shield -= absorbed;
@@ -997,7 +997,6 @@ function damageEnemy(e, dmg, crit){
   e.flash = 0.12;
   spawnText(e.x + rand(-8,8), e.y - e.r - 4, Math.round(remainingDmg), crit);
   spawnParticles(e.x, e.y, e.color, crit?8:4, crit?320:200, 2.6);
-  // Lifesteal với cap
   if (player.lifesteal > 0){
     let healAmt = remainingDmg * player.lifesteal;
     const capRemaining = player.maxHp * player.lifestealCap - player.lifestealHealed;
@@ -1033,7 +1032,7 @@ function killEnemy(e){
       dropRandomPickup(e.x + Math.cos(a)*d, e.y + Math.sin(a)*d);
     }
     player.hp = Math.min(player.maxHp, player.hp + player.maxHp*0.25);
-    spawnText(player.x, player.y - 60, 'BOSS HẠ!', true);
+    spawnText(player.x, player.y - 60, 'BOSS DEFEATED!', true);
     const idx = state.bosses.indexOf(e);
     if (idx >= 0) state.bosses.splice(idx, 1);
     if (state.bosses.length === 0){
@@ -1204,7 +1203,7 @@ function spawnBoss(){
     state.bosses.push(boss);
   }
   addShake(count === 1 ? 15 : 22);
-  spawnText(player.x, player.y - 70, `BOSS CẤP ${tier}${count > 1 ? ` (x${count})` : ''}!`, true);
+  spawnText(player.x, player.y - 70, `TIER ${tier} BOSS${count > 1 ? ` (x${count})` : ''}!`, true);
   updateSkipBtn();
 }
 
@@ -1287,7 +1286,6 @@ function updateBoss(e, dt){
       spawnParticles(e.x, e.y, e.glow, 24, 340, 5);
     }
   }
-  // === NEW ATTACK: debuffZone ===
   if (e.attacks.includes('debuffZone')){
     e.zoneCd -= dt;
     if (e.zoneCd <= 0){
@@ -1299,10 +1297,9 @@ function updateBoss(e, dt){
       spawnZone(player.x, player.y, 110, zoneType, 5);
       spawnParticles(player.x, player.y, ZONE_TYPES[zoneType].color, 30, 320, 5);
       addShake(6);
-      spawnText(player.x, player.y - 50, 'VÙNG NGUYỀN RỦA!', true);
+      spawnText(player.x, player.y - 50, 'CURSED ZONE!', true);
     }
   }
-  // === NEW ATTACK: debuffShot ===
   if (e.attacks.includes('debuffShot')){
     e.dshotCd -= dt;
     if (e.dshotCd <= 0){
@@ -1386,7 +1383,6 @@ function update(dt){
   state.time += dt;
   if (state.bossFlash > 0) state.bossFlash -= dt;
 
-  // Lifesteal reset mỗi giây
   player.lifestealTimer -= dt;
   if (player.lifestealTimer <= 0){
     player.lifestealTimer += 1;
@@ -1754,7 +1750,6 @@ function render(){
     ctx.fillStyle = `rgba(255,50,50,${state.bossFlash*0.35})`;
     ctx.fillRect(0, 0, W, H);
   }
-  // Debuff overlay tint
   if (player.debuffs.length > 0){
     const d = player.debuffs[0];
     const def = DEBUFFS[d.type];
@@ -1935,7 +1930,6 @@ function drawEnemies(){
     ctx.strokeStyle = 'rgba(255,255,255,0.35)';
     ctx.lineWidth = 2;
     ctx.stroke();
-    // Shield render
     if (e.shield > 0){
       const sp = e.shield / e.maxShield;
       ctx.strokeStyle = `rgba(120,210,255,${0.5 + Math.sin(performance.now()/200)*0.3})`;
@@ -1944,14 +1938,12 @@ function drawEnemies(){
       ctx.shadowBlur = 12;
       ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 7, 0, TAU); ctx.stroke();
       ctx.shadowBlur = 0;
-      // Shield arc
       ctx.strokeStyle = `rgba(180,230,255,${0.7})`;
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(e.x, e.y, e.r + 7, -Math.PI/2, -Math.PI/2 + TAU*sp);
       ctx.stroke();
     }
-    // Debuff marker (viền tím nếu có debuff bắn ra)
     if (e.debuffOnShot || e.debuffOnHit){
       const def = DEBUFFS[e.debuffOnShot || e.debuffOnHit];
       if (def){
@@ -1960,7 +1952,6 @@ function drawEnemies(){
         ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 3, 0, TAU); ctx.stroke();
       }
     }
-    // HP bar
     if (e.hp < e.maxHp || e.shield > 0){
       const bw = e.r*2;
       const hp = e.hp/e.maxHp;
@@ -2167,7 +2158,7 @@ function drawHUD(){
   ctx.textAlign = 'right';
   ctx.fillStyle = '#5f7796';
   ctx.font = '13px Segoe UI';
-  ctx.fillText(`Kẻ địch: ${enemies.filter(e => !e.isBoss).length}`, W - pad, pad + 82);
+  ctx.fillText(`Enemies: ${enemies.filter(e => !e.isBoss).length}`, W - pad, pad + 82);
   if (!state.bossPhase){
     const t = Math.max(0, Math.ceil(state.bossTimer));
     ctx.fillStyle = '#ff9b4a';
@@ -2361,11 +2352,11 @@ function gameOver(){
   const ss = String(Math.floor(state.time%60)).padStart(2,'0');
   const bossKilled = state.bossTier - (state.bossPhase ? 1 : 0);
   document.getElementById('stats').innerHTML = `
-    Sống được: <b>${mm}:${ss}</b><br>
-    Cấp đạt được: <b>${state.level}</b><br>
-    Kẻ địch tiêu diệt: <b>${state.kills}</b><br>
-    Boss đã hạ: <b>${bossKilled}</b><br>
-    XP multiplier: <b>x${player.xpMult.toFixed(2)}</b>
+    Time Survived: <b>${mm}:${ss}</b><br>
+    Level Reached: <b>${state.level}</b><br>
+    Enemies Defeated: <b>${state.kills}</b><br>
+    Bosses Defeated: <b>${bossKilled}</b><br>
+    XP Multiplier: <b>x${player.xpMult.toFixed(2)}</b>
   `;
   document.getElementById('gameover').classList.remove('hidden');
   updateSkipBtn();
