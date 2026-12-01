@@ -158,6 +158,12 @@
       color: #ffffff;
     }
 
+    .btn-star-active {
+      background: var(--warning-soft);
+      color: var(--warning);
+      border-color: rgba(245, 158, 11, 0.45);
+    }
+
     .btn-ghost {
       background: transparent;
       border-color: transparent;
@@ -237,15 +243,6 @@
       font-weight: 700;
       font-size: 16px;
       letter-spacing: -0.01em;
-    }
-
-    .brand-badge {
-      font-size: 11px;
-      font-weight: 600;
-      padding: 2px 8px;
-      border-radius: 999px;
-      background: var(--accent-soft);
-      color: var(--accent);
     }
 
     .topbar-actions {
@@ -773,6 +770,11 @@
       font-size: 13.5px;
     }
 
+    .radio-pill.disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
     .radio-pill input {
       width: auto;
       margin: 0;
@@ -1163,7 +1165,7 @@
     })();
 
     /* =====================================================================
-       3. REVIEW ENGINE (ORDER, CHUNKING, SESSION STATE & ACCURACY)
+       3. REVIEW ENGINE (ORDER, ALL QUESTIONS, CHUNKING & SESSION STATE)
        ===================================================================== */
     const ReviewEngine = (() => {
       function shuffleArray(arr) {
@@ -1186,26 +1188,12 @@
         quizId,
         questions,
         order = 'top-down',
-        amountMode = '10',
-        customAmount = 20,
-        chunkSize = 10,
+        chunkSize = 5,
         modeLabel = 'standard'
       }) {
-        const orderedAll = buildOrderedIds(questions, order);
-        let limit = orderedAll.length;
-        if (amountMode === 'all') {
-          limit = orderedAll.length;
-        } else if (amountMode === 'custom') {
-          limit = Math.max(1, Math.min(orderedAll.length, Number(customAmount) || 10));
-        } else {
-          const parsed = Number(amountMode);
-          if (!isNaN(parsed) && parsed > 0) {
-            limit = Math.min(orderedAll.length, parsed);
-          }
-        }
-
-        const questionIds = orderedAll.slice(0, limit);
-        const effectiveChunk = Math.max(1, Number(chunkSize) || 10);
+        // Always include all provided questions (default = all)
+        const questionIds = buildOrderedIds(questions, order);
+        const effectiveChunk = Math.max(1, Number(chunkSize) || 5);
         const chunks = [];
         for (let i = 0; i < questionIds.length; i += effectiveChunk) {
           chunks.push(questionIds.slice(i, i + effectiveChunk));
@@ -1301,7 +1289,6 @@
        4. RFC-4180 CSV PARSER, VALIDATOR, IMPORT & EXPORT
        ===================================================================== */
     const CSVService = (() => {
-      // RFC-4180 parser supporting quoted fields, embedded commas, embedded \n/\r\n, escaped quotes ""
       function parseCSV(text) {
         const input = String(text || '').replace(/^\uFEFF/, '');
         const rows = [];
@@ -1350,7 +1337,6 @@
           rows.push(row);
         }
 
-        // Strip trailing completely blank line if file ends with newline
         if (rows.length > 0 && rows[rows.length - 1].length === 1 && rows[rows.length - 1][0] === '') {
           rows.pop();
         }
@@ -1420,7 +1406,8 @@
               answer: ansNum,
               explanation,
               fullSentence,
-              note
+              note,
+              starred: false
             });
           }
         }
@@ -1536,7 +1523,6 @@
         const rawSessions = Array.isArray(data.reviewSessions) ? data.reviewSessions : [];
         const rawSettings = data.settings && typeof data.settings === 'object' ? data.settings : {};
 
-        // Clean folders & validate parentId integrity
         const folders = rawFolders
           .filter((f) => f && typeof f.id === 'string' && f.name)
           .map((f) => ({
@@ -1553,7 +1539,6 @@
           }
         }
 
-        // Quizzes: ensure folderId points to valid folder or null
         const quizzes = rawQuizzes
           .filter((q) => q && typeof q.id === 'string' && q.name)
           .map((q) => ({
@@ -1567,7 +1552,6 @@
           }));
         const quizIds = new Set(quizzes.map((q) => q.id));
 
-        // Questions: must belong to valid quiz & have valid answer 1..4
         const questions = rawQuestions
           .filter((q) => q && typeof q.id === 'string' && quizIds.has(q.quizId) && q.question)
           .map((q, idx) => ({
@@ -1582,6 +1566,7 @@
             explanation: String(q.explanation || ''),
             fullSentence: String(q.fullSentence || ''),
             note: String(q.note || ''),
+            starred: Boolean(q.starred),
             order: typeof q.order === 'number' ? q.order : idx,
             stats: q.stats && typeof q.stats === 'object' ? {
               attempts: Number(q.stats.attempts || 0),
@@ -1594,7 +1579,6 @@
             updatedAt: Number(q.updatedAt || Date.now())
           }));
 
-        // Review sessions: must point to existing quiz
         const reviewSessions = rawSessions
           .filter((s) => s && typeof s.id === 'string' && quizIds.has(s.quizId))
           .map((s) => ({
@@ -1639,7 +1623,6 @@
             await DB.saveSettings(sanitized.settings);
           }
         } else {
-          // Merge by ID: put incoming records while keeping existing ones
           await Promise.all([
             DB.putMany('folders', sanitized.folders),
             DB.putMany('quizzes', sanitized.quizzes),
@@ -1805,7 +1788,7 @@
         librarySearch: '',
         // Question table filters & pagination
         qSearch: '',
-        qFilter: 'all', // 'all' | 'has-exp' | 'has-tts' | 'has-note' | 'never-reviewed' | 'wrong-prev'
+        qFilter: 'all', // 'all' | 'starred' | 'has-exp' | 'has-tts' | 'has-note' | 'never-reviewed' | 'wrong-prev'
         qSort: 'order', // 'order' | 'createdAt' | 'updatedAt' | 'answer'
         qPage: 1,
         qPageSize: 20,
@@ -1822,7 +1805,6 @@
         dbError: null
       };
 
-      // Toast helper
       function showToast(message, type = 'info', durationMs = 3200) {
         const container = document.getElementById('toastContainer');
         const toast = Utils.el('div', { className: `toast ${type}` }, [
@@ -1841,7 +1823,6 @@
         }, durationMs);
       }
 
-      // Modal helper (replaces native alert/confirm)
       function openModal({ title, bodyNodes = [], footerNodes = [], maxWidth = '660px', onClose = null }) {
         const backdrop = document.getElementById('modalBackdrop');
         const card = document.getElementById('modalCard');
@@ -1914,7 +1895,7 @@
           ]);
           state.folders = folders;
           state.quizzes = quizzes;
-          state.questions = questions;
+          state.questions = questions.map((q) => ({ ...q, starred: Boolean(q.starred) }));
           state.reviewSessions = reviewSessions;
           state.settings = settings;
           state.dbError = null;
@@ -1952,7 +1933,18 @@
         render();
       }
 
-      // Compute folder subtree counts for safe deletion confirmation
+      async function toggleQuestionStar(questionId) {
+        const idx = state.questions.findIndex((q) => q.id === questionId);
+        if (idx === -1) return;
+        const current = state.questions[idx];
+        const nextStarred = !Boolean(current.starred);
+        const updated = { ...current, starred: nextStarred, updatedAt: Date.now() };
+        state.questions[idx] = updated;
+        await DB.put('questions', updated);
+        showToast(nextStarred ? 'Starred question (★).' : 'Unstarred question (☆).', 'info', 1800);
+        render();
+      }
+
       function getFolderDescendantStats(folderId) {
         const subFolderIds = new Set();
         const queue = [folderId];
@@ -2252,6 +2244,7 @@
           ...q,
           id: Utils.generateId('q'),
           quizId: newQuizId,
+          starred: Boolean(q.starred),
           order: idx,
           stats: { attempts: 0, correctCount: 0, wrongCount: 0, skippedCount: 0, lastAnsweredAt: null },
           createdAt: now,
@@ -2307,7 +2300,7 @@
       }
 
       /* =====================================================================
-         QUESTION EDITOR MODAL (WITH UNSAVED CHANGES GUARD)
+         QUESTION EDITOR MODAL (WITH STAR & UNSAVED CHANGES GUARD)
          ===================================================================== */
       function openQuestionEditorModal(quizId, existingQuestion = null) {
         const qInput = Utils.el('textarea', {
@@ -2337,6 +2330,13 @@
           ]);
         });
 
+        let isStarred = existingQuestion ? Boolean(existingQuestion.starred) : false;
+        const starCheck = Utils.el('input', {
+          type: 'checkbox',
+          checked: isStarred,
+          onChange: (e) => { isStarred = e.target.checked; }
+        });
+
         const expInput = Utils.el('textarea', {
           placeholder: 'Explanation (optional)',
           text: existingQuestion ? existingQuestion.explanation || '' : ''
@@ -2354,6 +2354,7 @@
           q: qInput.value,
           opts: optInputs.map((i) => i.value),
           ans: selectedAns,
+          starred: isStarred,
           exp: expInput.value,
           sent: sentInput.value,
           note: noteInput.value
@@ -2364,6 +2365,7 @@
             q: qInput.value,
             opts: optInputs.map((i) => i.value),
             ans: selectedAns,
+            starred: isStarred,
             exp: expInput.value,
             sent: sentInput.value,
             note: noteInput.value
@@ -2407,6 +2409,7 @@
                 option3,
                 option4,
                 answer: selectedAns,
+                starred: isStarred,
                 explanation: expInput.value.trim(),
                 fullSentence: sentInput.value.trim(),
                 note: noteInput.value.trim(),
@@ -2421,6 +2424,7 @@
                 option3,
                 option4,
                 answer: selectedAns,
+                starred: isStarred,
                 explanation: expInput.value.trim(),
                 fullSentence: sentInput.value.trim(),
                 note: noteInput.value.trim(),
@@ -2454,6 +2458,12 @@
             Utils.el('div', { className: 'field-group' }, [
               Utils.el('label', { className: 'field-label', text: 'Correct Answer *' }),
               Utils.el('div', { className: 'radio-row' }, radioEls)
+            ]),
+            Utils.el('div', { className: 'field-group' }, [
+              Utils.el('label', { className: 'radio-pill' }, [
+                starCheck,
+                Utils.el('span', { text: '★ Star this question' })
+              ])
             ]),
             Utils.el('div', { className: 'field-group' }, [
               Utils.el('label', { className: 'field-label', text: 'Explanation' }),
@@ -2539,6 +2549,7 @@
               id: Utils.generateId('q'),
               quizId,
               ...item,
+              starred: false,
               order: baseOrder + idx,
               stats: { attempts: 0, correctCount: 0, wrongCount: 0, skippedCount: 0, lastAnsweredAt: null },
               createdAt: now,
@@ -2652,18 +2663,51 @@
       }
 
       /* =====================================================================
-         REVIEW SETUP MODAL & ACTIVE REVIEW SCREEN
+         REVIEW SETUP MODAL (ALL VS STARRED, ORDER, CHUNK SIZE) & REVIEW SCREEN
          ===================================================================== */
       function openReviewSetupModal(quiz, presetQuestionIds = null, modeLabel = 'standard') {
         const quizQuestions = state.questions.filter((q) => q.quizId === quiz.id);
-        const pool = presetQuestionIds
+        const basePool = presetQuestionIds
           ? quizQuestions.filter((q) => presetQuestionIds.includes(q.id))
           : quizQuestions;
 
-        if (pool.length === 0) {
+        if (basePool.length === 0) {
           showToast('This quiz has no questions to review yet.', 'warning');
           return;
         }
+
+        const starredPool = basePool.filter((q) => Boolean(q.starred));
+        let selectedScope = starredPool.length > 0 && modeLabel === 'starred_only' ? 'starred' : 'all';
+
+        const scopeRow = Utils.el('div', { className: 'radio-row' });
+        const allRadio = Utils.el('input', {
+          type: 'radio',
+          name: 'reviewScopeRadio',
+          value: 'all',
+          checked: selectedScope === 'all',
+          onChange: () => { selectedScope = 'all'; }
+        });
+        scopeRow.appendChild(
+          Utils.el('label', { className: 'radio-pill' }, [
+            allRadio,
+            Utils.el('span', { text: `All questions (${basePool.length})` })
+          ])
+        );
+
+        const starredRadio = Utils.el('input', {
+          type: 'radio',
+          name: 'reviewScopeRadio',
+          value: 'starred',
+          checked: selectedScope === 'starred',
+          disabled: starredPool.length === 0,
+          onChange: () => { selectedScope = 'starred'; }
+        });
+        scopeRow.appendChild(
+          Utils.el('label', { className: `radio-pill ${starredPool.length === 0 ? 'disabled' : ''}` }, [
+            starredRadio,
+            Utils.el('span', { text: `★ Starred only (${starredPool.length})` })
+          ])
+        );
 
         let selectedOrder = state.settings.defaultOrder || 'top-down';
         const orderRadios = [
@@ -2681,34 +2725,6 @@
           return Utils.el('label', { className: 'radio-pill' }, [r, Utils.el('span', { text: label })]);
         });
 
-        let selectedAmount = presetQuestionIds ? 'all' : (state.settings.defaultAmount || '10');
-        const customInput = Utils.el('input', {
-          type: 'number',
-          min: '1',
-          max: String(pool.length),
-          value: String(Math.min(pool.length, 20)),
-          style: { width: '110px', display: selectedAmount === 'custom' ? 'inline-block' : 'none' }
-        });
-
-        const amountChoices = ['5', '6', '7', '8', '9', '10', 'all', 'custom'];
-        const amountRow = Utils.el('div', { className: 'radio-row' });
-
-        for (const amt of amountChoices) {
-          const r = Utils.el('input', {
-            type: 'radio',
-            name: 'reviewAmountRadio',
-            value: amt,
-            checked: selectedAmount === amt,
-            onChange: () => {
-              selectedAmount = amt;
-              customInput.style.display = amt === 'custom' ? 'inline-block' : 'none';
-            }
-          });
-          const labelText = amt === 'all' ? `All (${pool.length})` : (amt === 'custom' ? 'Custom' : amt);
-          amountRow.appendChild(Utils.el('label', { className: 'radio-pill' }, [r, Utils.el('span', { text: labelText })]));
-        }
-        amountRow.appendChild(customInput);
-
         const chunkInput = Utils.el('input', {
           type: 'number',
           min: '1',
@@ -2722,12 +2738,12 @@
           maxWidth: '520px',
           bodyNodes: [
             Utils.el('div', { className: 'field-group' }, [
-              Utils.el('label', { className: 'field-label', text: 'Order' }),
-              Utils.el('div', { className: 'radio-row' }, orderRadios)
+              Utils.el('label', { className: 'field-label', text: 'Questions to review' }),
+              scopeRow
             ]),
             Utils.el('div', { className: 'field-group' }, [
-              Utils.el('label', { className: 'field-label', text: `Number of questions (Available: ${pool.length})` }),
-              amountRow
+              Utils.el('label', { className: 'field-label', text: 'Order' }),
+              Utils.el('div', { className: 'radio-row' }, orderRadios)
             ]),
             Utils.el('div', { className: 'field-group' }, [
               Utils.el('label', { className: 'field-label', text: 'Group / Chunk size' }),
@@ -2741,14 +2757,18 @@
               className: 'btn-primary',
               text: 'Start Review',
               onClick: async () => {
+                const chosenPool = selectedScope === 'starred' ? starredPool : basePool;
+                if (chosenPool.length === 0) {
+                  showToast('No starred questions available.', 'warning');
+                  return;
+                }
+                const effectiveMode = selectedScope === 'starred' ? 'starred_only' : modeLabel;
                 const session = ReviewEngine.createSession({
                   quizId: quiz.id,
-                  questions: pool,
+                  questions: chosenPool,
                   order: selectedOrder,
-                  amountMode: selectedAmount,
-                  customAmount: Number(customInput.value || 20),
                   chunkSize: Number(chunkInput.value || 5),
-                  modeLabel
+                  modeLabel: effectiveMode
                 });
                 state.activeSession = session;
                 await DB.put('reviewSessions', session);
@@ -2780,7 +2800,6 @@
           return;
         }
 
-        // Completed current group/chunk -> show Group Summary
         sess._viewMode = 'group_summary';
         await persistActiveSession();
         render();
@@ -2829,7 +2848,6 @@
         sess._viewMode = 'final_summary';
         await DB.put('reviewSessions', sess);
 
-        // Update question aggregate stats
         const qMap = new Map(state.questions.map((q) => [q.id, q]));
         const updatedQuestions = [];
         for (const qid of sess.questionIds) {
@@ -2954,7 +2972,6 @@
                   quizId: sess.quizId,
                   questions: wrongPool,
                   order: 'top-down',
-                  amountMode: 'all',
                   chunkSize: sess.chunkSize,
                   modeLabel: 'wrong_only'
                 });
@@ -2975,7 +2992,6 @@
                   quizId: sess.quizId,
                   questions: skipPool,
                   order: 'top-down',
-                  amountMode: 'all',
                   chunkSize: sess.chunkSize,
                   modeLabel: 'skipped_only'
                 });
@@ -2994,7 +3010,6 @@
                 quizId: sess.quizId,
                 questions: allPool,
                 order: sess.order,
-                amountMode: 'all',
                 chunkSize: sess.chunkSize,
                 modeLabel: 'retry_all'
               });
@@ -3137,7 +3152,16 @@
             : null
         ]);
 
+        const starBtn = Utils.el('button', {
+          type: 'button',
+          className: question.starred ? 'btn-star-active' : '',
+          'aria-pressed': String(Boolean(question.starred)),
+          text: question.starred ? '★ Starred' : '☆ Star',
+          onClick: () => toggleQuestionStar(question.id)
+        });
+
         const extraActions = Utils.el('div', { className: 'toolbar-group', style: { marginBottom: '14px' } }, [
+          starBtn,
           Utils.el('button', {
             type: 'button',
             text: qState.showExplanation ? 'Hide Explanation' : 'Show Explanation',
@@ -3239,7 +3263,6 @@
          LIBRARY TAB (EXPLORER, QUIZ DETAIL, QUESTION TABLE & PAGINATION)
          ===================================================================== */
       function renderLibrary(container) {
-        // Check for unfinished session prompt
         const unfinished = state.reviewSessions.find((s) => s.status === 'in_progress');
         if (unfinished && !state.activeSession) {
           const uQuiz = state.quizzes.find((q) => q.id === unfinished.quizId);
@@ -3279,13 +3302,11 @@
           );
         }
 
-        // If inside a specific Quiz
         if (state.activeQuizId) {
           renderQuizDetail(container, state.activeQuizId);
           return;
         }
 
-        // Folder Breadcrumb
         const breadcrumb = Utils.el('div', { className: 'breadcrumb' }, [
           Utils.el('span', {
             className: 'breadcrumb-item',
@@ -3315,7 +3336,6 @@
         }
         container.appendChild(breadcrumb);
 
-        // Library Toolbar
         const searchInput = Utils.el('input', {
           type: 'text',
           value: state.librarySearch,
@@ -3372,7 +3392,6 @@
           ])
         );
 
-        // Search results mode if searching
         const qTerm = state.librarySearch.trim().toLowerCase();
         if (qTerm) {
           const matchedQuizzes = state.quizzes.filter((qz) => {
@@ -3397,7 +3416,6 @@
           return;
         }
 
-        // Initial welcome empty state when completely empty
         if (state.folders.length === 0 && state.quizzes.length === 0) {
           container.appendChild(
             Utils.el('div', { className: 'empty-state' }, [
@@ -3414,7 +3432,6 @@
           return;
         }
 
-        // Subfolders
         let subFolders = state.folders.filter((f) => (f.parentId || null) === (state.currentFolderId || null));
         if (state.folderSort === 'name-asc') subFolders.sort((a, b) => a.name.localeCompare(b.name));
         else if (state.folderSort === 'name-desc') subFolders.sort((a, b) => b.name.localeCompare(a.name));
@@ -3450,7 +3467,6 @@
           container.appendChild(folderGrid);
         }
 
-        // Quizzes in current folder
         const folderQuizzes = state.quizzes.filter((q) => (q.folderId || null) === (state.currentFolderId || null));
         container.appendChild(Utils.el('h3', { style: { margin: '4px 0 10px' }, text: 'Quizzes' }));
         if (folderQuizzes.length === 0) {
@@ -3473,7 +3489,10 @@
       function renderQuizCards(quizzesList) {
         const grid = Utils.el('div', { className: 'grid-cards' });
         for (const qz of quizzesList) {
-          const qCount = state.questions.filter((item) => item.quizId === qz.id).length;
+          const qItems = state.questions.filter((item) => item.quizId === qz.id);
+          const qCount = qItems.length;
+          const starCount = qItems.filter((item) => Boolean(item.starred)).length;
+
           grid.appendChild(
             Utils.el('div', { className: 'entity-card' }, [
               Utils.el('div', {}, [
@@ -3489,6 +3508,7 @@
                 }),
                 Utils.el('div', { className: 'entity-meta', style: { marginTop: '6px' } }, [
                   Utils.el('span', { className: 'badge', text: `${qCount} questions` }),
+                  starCount > 0 ? Utils.el('span', { className: 'badge badge-warning', text: `★ ${starCount}` }) : null,
                   Utils.el('span', { className: 'badge', text: qz.language })
                 ]),
                 qz.description
@@ -3524,8 +3544,7 @@
                   className: 'btn-sm',
                   text: 'Export CSV',
                   onClick: () => {
-                    const qs = state.questions.filter((it) => it.quizId === qz.id);
-                    CSVService.exportQuestionsToCSV(qs, qz.name);
+                    CSVService.exportQuestionsToCSV(qItems, qz.name);
                     showToast('Export completed.', 'success');
                   }
                 }),
@@ -3550,6 +3569,9 @@
           return;
         }
 
+        const allQuizQuestions = state.questions.filter((item) => item.quizId === quiz.id);
+        const starredCount = allQuizQuestions.filter((item) => Boolean(item.starred)).length;
+
         container.appendChild(
           Utils.el('div', { className: 'breadcrumb' }, [
             Utils.el('span', {
@@ -3561,11 +3583,11 @@
                 render();
               }
             }),
-            Utils.el('span', { style: { fontWeight: '700', color: 'var(--text-primary)' }, text: quiz.name })
+            Utils.el('span', { style: { fontWeight: '700', color: 'var(--text-primary)' }, text: quiz.name }),
+            Utils.el('span', { className: 'badge badge-warning', text: `★ ${starredCount} starred` })
           ])
         );
 
-        // Quiz Toolbar
         const toolbarLeft = Utils.el('div', { className: 'toolbar-group' }, [
           Utils.el('button', {
             type: 'button',
@@ -3588,10 +3610,9 @@
             type: 'button',
             text: '⬇ Export CSV',
             onClick: () => {
-              const allQ = state.questions.filter((it) => it.quizId === quiz.id);
               const selectedQ = state.selectedQuestionIds.size > 0
-                ? allQ.filter((it) => state.selectedQuestionIds.has(it.id))
-                : allQ;
+                ? allQuizQuestions.filter((it) => state.selectedQuestionIds.has(it.id))
+                : allQuizQuestions;
               CSVService.exportQuestionsToCSV(selectedQ, quiz.name);
               showToast('Export completed.', 'success');
             }
@@ -3650,6 +3671,7 @@
         });
         const filterOptions = [
           ['all', 'Filter: All'],
+          ['starred', `Filter: ★ Starred (${starredCount})`],
           ['has-exp', 'Has explanation'],
           ['has-tts', 'Has full sentence'],
           ['has-note', 'Has note'],
@@ -3687,8 +3709,7 @@
           ])
         );
 
-        let list = state.questions.filter((item) => item.quizId === quiz.id);
-        if (list.length === 0) {
+        if (allQuizQuestions.length === 0) {
           container.appendChild(
             Utils.el('div', { className: 'empty-state' }, [
               Utils.el('p', { text: 'No questions yet.' }),
@@ -3701,7 +3722,8 @@
           return;
         }
 
-        // Apply search
+        let list = [...allQuizQuestions];
+
         const term = state.qSearch.trim().toLowerCase();
         if (term) {
           list = list.filter((it) =>
@@ -3710,20 +3732,18 @@
           );
         }
 
-        // Apply filter
-        if (state.qFilter === 'has-exp') list = list.filter((it) => Boolean((it.explanation || '').trim()));
+        if (state.qFilter === 'starred') list = list.filter((it) => Boolean(it.starred));
+        else if (state.qFilter === 'has-exp') list = list.filter((it) => Boolean((it.explanation || '').trim()));
         else if (state.qFilter === 'has-tts') list = list.filter((it) => Boolean((it.fullSentence || '').trim()));
         else if (state.qFilter === 'has-note') list = list.filter((it) => Boolean((it.note || '').trim()));
         else if (state.qFilter === 'never-reviewed') list = list.filter((it) => (it.stats?.attempts || 0) === 0);
         else if (state.qFilter === 'wrong-prev') list = list.filter((it) => (it.stats?.wrongCount || 0) > 0);
 
-        // Apply sort
         if (state.qSort === 'createdAt') list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
         else if (state.qSort === 'updatedAt') list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
         else if (state.qSort === 'answer') list.sort((a, b) => (a.answer || 1) - (b.answer || 1));
         else list.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 
-        // Pagination (supports 10,000+ questions smoothly)
         const totalItems = list.length;
         const totalPages = Math.max(1, Math.ceil(totalItems / state.qPageSize));
         if (state.qPage > totalPages) state.qPage = totalPages;
@@ -3743,6 +3763,15 @@
             }
           });
 
+          const starCellBtn = Utils.el('button', {
+            type: 'button',
+            className: `btn-sm ${qItem.starred ? 'btn-star-active' : 'btn-ghost'}`,
+            'aria-label': qItem.starred ? 'Unstar question' : 'Star question',
+            'aria-pressed': String(Boolean(qItem.starred)),
+            text: qItem.starred ? '★' : '☆',
+            onClick: () => toggleQuestionStar(qItem.id)
+          });
+
           const att = qItem.stats?.attempts || 0;
           const cor = qItem.stats?.correctCount || 0;
           const wrg = qItem.stats?.wrongCount || 0;
@@ -3752,6 +3781,7 @@
           tbody.appendChild(
             Utils.el('tr', {}, [
               Utils.el('td', {}, [chk]),
+              Utils.el('td', {}, [starCellBtn]),
               Utils.el('td', { text: String(startIdx + idx + 1) }),
               Utils.el('td', { style: { maxWidth: '340px', wordBreak: 'break-word' }, text: qItem.question }),
               Utils.el('td', {}, [Utils.el('span', { className: 'badge badge-success', text: `Opt ${qItem.answer}` })]),
@@ -3777,6 +3807,7 @@
                       await DB.put('questions', {
                         ...qItem,
                         id: Utils.generateId('q'),
+                        starred: Boolean(qItem.starred),
                         order: maxOrd + 1,
                         stats: { attempts: 0, correctCount: 0, wrongCount: 0, skippedCount: 0, lastAnsweredAt: null },
                         createdAt: now,
@@ -3819,6 +3850,7 @@
               Utils.el('thead', {}, [
                 Utils.el('tr', {}, [
                   Utils.el('th', { text: 'Sel' }),
+                  Utils.el('th', { text: '★' }),
                   Utils.el('th', { text: '#' }),
                   Utils.el('th', { text: 'Question' }),
                   Utils.el('th', { text: 'Answer' }),
@@ -3832,12 +3864,11 @@
           ])
         );
 
-        // Pagination footer
         container.appendChild(
           Utils.el('div', { className: 'toolbar', style: { marginTop: '12px' } }, [
             Utils.el('span', {
               style: { fontSize: '13px', color: 'var(--text-secondary)' },
-              text: `Showing ${startIdx + 1}–${Math.min(totalItems, startIdx + pageItems.length)} of ${totalItems} questions`
+              text: totalItems === 0 ? 'Showing 0 questions' : `Showing ${startIdx + 1}–${Math.min(totalItems, startIdx + pageItems.length)} of ${totalItems} questions`
             }),
             Utils.el('div', { className: 'toolbar-group' }, [
               Utils.el('button', {
@@ -3935,7 +3966,6 @@
           ])
         );
 
-        // Per-quiz breakdown table
         container.appendChild(Utils.el('h3', { text: 'By Quiz' }));
         const tbody = Utils.el('tbody');
         for (const qz of state.quizzes) {
@@ -4079,6 +4109,7 @@
                 language: langSelect.value,
                 theme: themeSelect.value,
                 defaultOrder: defOrderSelect.value,
+                defaultAmount: 'all',
                 allowAnswerChange: allowChangeCheck.checked,
                 autoNextQuestion: autoNextCheck.checked,
                 ttsRate: Number(rateSelect.value),
@@ -4093,7 +4124,6 @@
         ]);
         container.appendChild(settingsCard);
 
-        // Full App Backup & Restore Card
         const restoreFileInput = Utils.el('input', { type: 'file', accept: '.json,application/json' });
         let strategy = 'replace';
         const strategyRow = Utils.el('div', { className: 'radio-row', style: { marginBottom: '12px' } }, [
@@ -4266,6 +4296,7 @@
             option3: 'または',
             option4: 'つまり',
             answer: 2,
+            starred: true,
             explanation: 'It is raining, HOWEVER I am going out -> use しかし (however).',
             fullSentence: '雨が降っています。しかし、出かけます。',
             note: 'Basic N4 contrast conjunction'
@@ -4277,6 +4308,7 @@
             option3: 'それに',
             option4: 'ところで',
             answer: 1,
+            starred: false,
             explanation: 'Because there is a test tomorrow, THEREFORE I am going to bed early -> use だから.',
             fullSentence: '明日テストがあります。だから、早く寝ます。',
             note: ''
@@ -4288,6 +4320,7 @@
             option3: 'You are welcome',
             option4: 'Please',
             answer: 1,
+            starred: false,
             explanation: 'ありがとう means "Thank you".',
             fullSentence: '彼は「ありがとう」と言った。',
             note: 'Standard CSV example'
@@ -4412,14 +4445,12 @@
           return;
         }
 
-        // Modal Escape
         const modalOpen = document.getElementById('modalBackdrop').classList.contains('open');
         if (e.key === 'Escape' && modalOpen) {
           closeModal();
           return;
         }
 
-        // Active review shortcuts
         const sess = state.activeSession;
         if (!sess || sess._viewMode) return;
 
@@ -4448,6 +4479,8 @@
             persistActiveSession();
             render();
           }
+        } else if (e.key === 'f' || e.key === 'F') {
+          toggleQuestionStar(question.id);
         } else if (e.key === 's' || e.key === 'S') {
           if (question.fullSentence) {
             TTSService.speak(
