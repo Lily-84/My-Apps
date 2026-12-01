@@ -525,14 +525,16 @@ const PICKUP_TYPES = [
       spawnText(player.x, player.y - 30, 'x2 XP', true); }
   },
   { id:'lucky', icon:'🍀', color:'#5ce07a', name:'Lucky',
-    apply(){ buffs.lucky.time = 15;
+    apply(){ 
+      buffs.lucky.time = 15;
+      buffs.lucky.value = 0.15;  //+15% luck
       spawnParticles(player.x, player.y, '#5ce07a', 20, 320, 4);
       spawnText(player.x, player.y - 30, 'LUCKY', true); }
   },
   // === NEW: debuff-cleansing pickup ===
   { id:'cleanse', icon:'✨', color:'#ffffff', name:'Cleanse',
     apply(){
-      player.debuffs = [];
+      buffs = { xpboost: { time:0 }, lucky: { time:0, value:0 } };
       player.hp = Math.min(player.maxHp, player.hp + player.maxHp * 0.15);
       spawnParticles(player.x, player.y, '#ffffff', 30, 400, 5);
       spawnText(player.x, player.y - 30, 'CLEANSED!', true);
@@ -966,7 +968,7 @@ function xpTotalMult(){
 }
 function luckTotal(){
   let l = player.luck;
-  if (buffs.lucky.time > 0) l += 1.0;
+  if (buffs.lucky.time > 0) l += (buffs.lucky.value || 0); 
   return l;
 }
 function dropRandomPickup(x, y){
