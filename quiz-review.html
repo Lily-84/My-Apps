@@ -1642,98 +1642,134 @@
     /* =====================================================================
        6. TTS SERVICE (BROWSER SPEECHSYNTHESIS API ONLY)
        ===================================================================== */
-    const TTSService = (() => {
-      function isSupported() {
-        return typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
-      }
+      const TTSService = (() => {
+        let cachedVoices = [];
+        let voicesListenersAttached = false;
+        let currentUtterance = null;
 
-      function getAvailableVoices() {
-        if (!isSupported()) return [];
-        return window.speechSynthesis.getVoices() || [];
-      }
-
-      function normalizeLangCode(lang) {
-        const s = String(lang || '').trim().toLowerCase();
-        if (s.startsWith('ja') || s.includes('japanese')) return 'ja';
-        if (s.startsWith('en') || s.includes('english')) return 'en';
-        if (s.startsWith('vi') || s.includes('vietnamese')) return 'vi';
-        if (s.startsWith('ko') || s.includes('korean')) return 'ko';
-        if (s.startsWith('zh') || s.includes('chinese')) return 'zh';
-        return s.split('-')[0];
-      }
-
-      function getLanguageDisplayName(lang) {
-        const prefix = normalizeLangCode(lang);
-        const map = { ja: 'Japanese', en: 'English', vi: 'Vietnamese', ko: 'Korean', zh: 'Chinese' };
-        return map[prefix] || lang || 'Target';
-      }
-
-      function findVoice(language, preferredVoiceName = '') {
-        const voices = getAvailableVoices();
-        if (!voices.length) return null;
-        if (preferredVoiceName) {
-          const exactPref = voices.find((v) => v.name === preferredVoiceName);
-          if (exactPref) return exactPref;
-        }
-        const target = String(language || '').trim().toLowerCase();
-        const prefix = normalizeLangCode(language);
-        const exact = voices.find((v) => String(v.lang || '').toLowerCase() === target);
-        if (exact) return exact;
-        return voices.find((v) => String(v.lang || '').toLowerCase().startsWith(prefix)) || null;
-      }
-
-      function stop() {
-        if (!isSupported()) return;
-        try {
-          window.speechSynthesis.cancel();
-        } catch (_) {
-          // Safe no-op
-        }
-      }
-
-      function speak(text, language = 'en-US', rate = 1.0, preferredVoiceName = '', onStart = null, onEnd = null) {
-        if (!isSupported()) {
-          return { ok: false, message: 'Your browser does not support Text-to-Speech (SpeechSynthesis).' };
-        }
-        const cleanText = String(text || '').trim();
-        if (!cleanText) {
-          return { ok: false, message: 'No sentence content available to read.' };
+        function isSupported() {
+          return typeof window !== 'undefined'
+            && 'speechSynthesis' in window
+            && typeof SpeechSynthesisUtterance !== 'undefined';
         }
 
-        const voice = findVoice(language, preferredVoiceName);
-        if (!voice) {
-          const langLabel = getLanguageDisplayName(language);
-          return {
-            ok: false,
-            message: `No ${langLabel} TTS voice is available on this device.\n\nPlease install a ${langLabel} speech language/voice in your operating system.`
-          };
+        function refreshVoices() {
+          if (!isSupported()) return [];
+          try {
+            const list = window.speechSynthesis.getVoices() || [];
+            if (list.length > 0) cachedVoices = list;
+          } catch (_) { }
+          return cachedVoices;
         }
 
-        try {
-          stop();
-          const utter = new SpeechSynthesisUtterance(cleanText);
-          utter.voice = voice;
-          utter.lang = voice.lang || language;
-          utter.rate = Math.max(0.5, Math.min(2.0, Number(rate) || 1.0));
-          utter.onstart = () => { if (typeof onStart === 'function') onStart(); };
-          utter.onend = () => { if (typeof onEnd === 'function') onEnd(); };
-          utter.onerror = () => { if (typeof onEnd === 'function') onEnd(); };
-          window.speechSynthesis.speak(utter);
-          return { ok: true };
-        } catch (err) {
-          return { ok: false, message: `TTS playback error: ${err.message || err}` };
+        function attachVoiceListeners() {
+          if (voicesListenersAttached || !isSupported()) return;
+          voicesListenersAttached = true;
+          refreshVoices();
+          try {
+            if (typeof window.speechSynthesis.addEventListener === 'function') {
+              window.speechSynthesis.addEventListener('voiceschanged', refreshVoices);
+            } else {
+              window.speechSynthesis.onvoiceschanged = refreshVoices;
+            }
+          } catch (_) { }
         }
-      }
 
-      return {
-        isSupported,
-        getAvailableVoices,
-        findVoice,
-        speak,
-        stop
-      };
-    })();
+        function getAvailableVoices() {
+          if (!isSupported()) return [];
+          if (cachedVoices.length === 0) refreshVoices();
+          return cachedVoices;
+        }
 
+        function normalizeLangCode(lang) {
+          const s = String(lang || '').trim().toLowerCase();
+          if (s.startsWith('ja') || s.includes('japanese')) return 'ja';
+          if (s.startsWith('en') || s.includes('english')) return 'en';
+          if (s.startsWith('vi') || s.includes('vietnamese')) return 'vi';
+          if (s.startsWith('ko') || s.includes('korean')) return 'ko';
+          if (s.startsWith('zh') || s.includes('chinese')) return 'zh';
+          return s.split('-')[0];
+        }
+
+        function getLanguageDisplayName(lang) {
+          const prefix = normalizeLangCode(lang);
+          const map = { ja: 'Japanese', en: 'English', vi: 'Vietnamese', ko: 'Korean', zh: 'Chinese' };
+          return map[prefix] || lang || 'Target';
+        }
+
+        function findVoice(language, preferredVoiceName = '') {
+          const voices = getAvailableVoices();
+          if (!voices.length) return null;
+          if (preferredVoiceName) {
+            const exactPref = voices.find((v) => v.name === preferredVoiceName);
+            if (exactPref) return exactPref;
+          }
+          const target = String(language || '').trim().toLowerCase();
+          const prefix = normalizeLangCode(language);
+          const exact = voices.find((v) => String(v.lang || '').toLowerCase() === target);
+          if (exact) return exact;
+          return voices.find((v) => String(v.lang || '').toLowerCase().startsWith(prefix)) || null;
+        }
+
+        function stop() {
+          if (!isSupported()) return;
+          try { window.speechSynthesis.cancel(); } catch (_) { }
+          currentUtterance = null;
+        }
+
+        function speak(text, language = 'en-US', rate = 1.0, preferredVoiceName = '', onStart = null, onEnd = null) {
+          if (!isSupported()) {
+            return { ok: false, message: 'Your browser does not support Text-to-Speech (SpeechSynthesis).' };
+          }
+          const cleanText = String(text || '').trim();
+          if (!cleanText) {
+            return { ok: false, message: 'No sentence content available to read.' };
+          }
+
+          getAvailableVoices();
+          const voice = findVoice(language, preferredVoiceName);
+
+          try {
+            if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+              try { window.speechSynthesis.cancel(); } catch (_) { }
+            }
+
+            const utter = new SpeechSynthesisUtterance(cleanText);
+            if (voice) {
+              utter.voice = voice;
+              utter.lang = voice.lang || language;
+            } else {
+              utter.lang = language || 'en-US';
+            }
+
+            utter.rate = Math.max(0.5, Math.min(2.0, Number(rate) || 1.0));
+            utter.volume = 1;
+            utter.onstart = () => { if (typeof onStart === 'function') onStart(); };
+            utter.onend = () => { currentUtterance = null; if (typeof onEnd === 'function') onEnd(); };
+            utter.onerror = () => { currentUtterance = null; if (typeof onEnd === 'function') onEnd(); };
+
+            currentUtterance = utter; 
+            window.speechSynthesis.speak(utter);
+
+            return { ok: true };
+          } catch (err) {
+            return { ok: false, message: `TTS playback error: ${err.message || err}` };
+          }
+        }
+
+        if (typeof window !== 'undefined') {
+          if (document.readyState === 'complete') attachVoiceListeners();
+          else window.addEventListener('load', attachVoiceListeners, { once: true });
+        }
+
+        return {
+          isSupported,
+          getAvailableVoices,
+          findVoice,
+          speak,
+          stop
+        };
+      })();
     /* =====================================================================
        7. APPLICATION STATE & UI CONTROLLER
        ===================================================================== */
